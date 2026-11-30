@@ -2,7 +2,7 @@
 
 **CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category, drafts the coaching note and summarises the week's themes.
 
-> **Status:** M1 done (fake data + mock survey vendor). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
+> **Status:** M2 done (ingestion: vendor → database, no duplicates, every run logged). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
 > All data in this project is **fake**, generated for the demo.
 
 ---
@@ -24,7 +24,7 @@ What v3 does differently:
 4. **Aggregation in the database** (SQL `GROUP BY`), not loops in JavaScript.
 5. **Types end to end.** The zod schemas in `packages/shared` are used by both the API and the web app.
 6. **Tests and CI** on every push.
-7. **Safe to re-run ingestion.** Records are upserted on case ID, so a back-fill never creates duplicates.
+7. **Safe to re-run ingestion.** Records are upserted on case ID, so a back-fill never creates duplicates. A failed run simply repeats next time.
 
 ## Architecture
 
@@ -45,7 +45,7 @@ flowchart LR
 | Web | React 19, TypeScript, Vite |
 | API | Node 22, Express 5, TypeScript, zod |
 | Shared | `packages/shared`: zod schemas + types used by both sides |
-| Data | PostgreSQL (Docker locally), Prisma (from M1) |
+| Data | PostgreSQL + Drizzle ORM. Locally: PGlite (Postgres in-process, zero setup); CI/production: a Postgres server |
 | Email | Nodemailer → Mailpit locally (M6) |
 | AI | Gemini (M7) |
 | Quality | Vitest + supertest, GitHub Actions CI |
@@ -55,7 +55,7 @@ flowchart LR
 ```
 csat-pulse/
 ├── apps/
-│   ├── api/          Express API (src/app.ts builds the app, src/server.ts starts it)
+│   ├── api/          Express API: db/ (schema, migrations), ingestion/ (poll, upsert, CSV), routes/
 │   ├── web/          React front end (Vite)
 │   └── mock-vendor/  fake third-party survey API (auth, cursor paging, failures, live feed)
 ├── packages/
@@ -68,7 +68,7 @@ csat-pulse/
 
 ## Run it locally
 
-You need Node 22+ and (from M1 on) Docker Desktop.
+You need Node 22+. That's all: the database (PGlite) runs inside the API, so there's no Docker to install.
 
 ```bash
 npm install                # installs every workspace
@@ -76,7 +76,7 @@ cp .env.example .env       # Windows PowerShell: copy .env.example .env
 npm run dev                # API :4000 + web :5173 + mock vendor :4010
 ```
 
-Open http://localhost:5173. The status card should say **API is up**.
+Open http://localhost:5173. The status card should say **API is up**, and the **Data ingestion** card fills in a few seconds after the API starts (the mock vendor must be running).
 
 Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm run dev:web`, `npm run dev:vendor`.
 
@@ -88,13 +88,14 @@ Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm
 | `npm test` | Run all tests |
 | `npm run typecheck` | Type-check every package |
 | `npm run build` | Production build of API and web |
-| `npm run db:up` / `db:down` | Start / stop Postgres and Mailpit (from M1) |
+| `npm run db:up` / `db:down` | Optional: Postgres + Mailpit in Docker (then set `DATABASE_URL`) |
+| `npm run db:generate -w apps/api` | After changing `apps/api/src/db/schema.ts`: create a migration |
 
 ## Roadmap
 
 - [x] **M0:** project setup, API health check, web shell, CI
 - [x] **M1:** fake data generator + mock survey vendor API ([notes](docs/milestones/M1-fake-data-and-mock-vendor.md))
-- [ ] **M2:** ingestion job (poll, upsert, back-fill, CSV upload, run log)
+- [x] **M2:** ingestion job (poll, upsert, back-fill, CSV upload, run log) ([notes](docs/milestones/M2-ingestion.md))
 - [ ] **M3:** login + multi-site role-based access
 - [ ] **M4:** DSAT workflow (manager queue, root-cause tagging, coaching, QA review)
 - [ ] **M5:** dashboards + fiscal reports + exports

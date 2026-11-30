@@ -72,3 +72,21 @@ export const VendorRosterSchema = z.object({
   ),
 });
 export type VendorRoster = z.infer<typeof VendorRosterSchema>;
+
+/**
+ * Column order for survey CSV files: what `npm run generate` writes and what
+ * the API's CSV upload (POST /api/ingestion/csv) accepts. Scores are flattened.
+ */
+export const VENDOR_CSV_COLUMNS = [
+  "survey_id",
+  "case_id",
+  "responded_at",
+  "channel",
+  "product",
+  "language",
+  "agent_id",
+  "csat",
+  "ces",
+  "fcr",
+  "comment",
+] as const;

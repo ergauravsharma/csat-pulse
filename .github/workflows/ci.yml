@@ -1,4 +1,4 @@
-# Runs on every push and pull request: type-check, test, build.
+# Runs on every push and pull request.
 # A red X on GitHub means something is broken before anyone deploys it.
 name: CI
 
@@ -8,6 +8,7 @@ on:
   pull_request:
 
 jobs:
+  # Type-check, all tests (database tests use the built-in PGlite), build
   check:
     runs-on: ubuntu-latest
     steps:
@@ -23,3 +24,35 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # The same API tests against a REAL Postgres server, the driver production uses
+  api-on-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: csat
+          POSTGRES_PASSWORD: csat_ci_password
+          POSTGRES_DB: csat_pulse
+        ports:
+          - 5432:5432
+        # Wait until Postgres accepts connections before running the steps
+        options: >-
+          --health-cmd "pg_isready -U csat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      # Each test creates and drops its own database on this server
+      - run: npm test -w apps/api
+        env:
+          TEST_DATABASE_URL: postgresql://csat:csat_ci_password@localhost:5432/csat_pulse

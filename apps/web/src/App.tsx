@@ -1,11 +1,12 @@
 /**
- * M0 home page: a placeholder shell plus a live API status badge.
+ * Home page: API status badge (M0) + data ingestion card (M2).
  * The badge proves the full path works: browser -> Vite proxy -> API -> back.
  * Real pages (DSAT queue, dashboards) arrive in M4 and M5.
  */
 import { useEffect, useState } from "react";
 import type { HealthResponse } from "@csat-pulse/shared";
 import { fetchHealth } from "./api";
+import { IngestionCard } from "./IngestionCard";
 
 // The three states the badge can be in, as a "discriminated union":
 // TypeScript knows `data` only exists when state is "up", and `message` only when "down"
@@ -43,7 +44,7 @@ export function App() {
         {status.state === "checking" && <p className="badge">Checking API…</p>}
         {status.state === "up" && (
           <p className="badge badge-ok">
-            API is up · v{status.data.version} · running for {status.data.uptimeSeconds}s
+            API is up · v{status.data.version} · database {status.data.database} · running for {status.data.uptimeSeconds}s
           </p>
         )}
         {status.state === "down" && (
@@ -53,13 +54,15 @@ export function App() {
         )}
       </section>
 
+      <IngestionCard />
+
       <section className="card">
         <h2>Coming next</h2>
         <ol>
-          <li>M2: ingestion job (dedupe on case ID)</li>
           <li>M3: login + multi-site access</li>
           <li>M4: DSAT workflow</li>
           <li>M5: dashboards + reports</li>
+          <li>M6: agent emails + fix library</li>
         </ol>
       </section>
     </main>

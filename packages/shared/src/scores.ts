@@ -34,3 +34,11 @@ export const DSAT_DRIVERS = [
   "billing", // charged wrongly, invoice problems
 ] as const;
 export type DsatDriver = (typeof DSAT_DRIVERS)[number];
+
+/**
+ * Where a DSAT is in its life:
+ *   open       waiting for the manager (M4 adds in_review / actioned)
+ *   withdrawn  the customer re-submitted the survey with a good score
+ */
+export const DSAT_STATUSES = ["open", "in_review", "actioned", "withdrawn"] as const;
+export type DsatStatus = (typeof DSAT_STATUSES)[number];

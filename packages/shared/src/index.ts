@@ -12,6 +12,8 @@ import { z } from "zod";
 export * from "./scores.js";
 // The survey vendor's data format (M1 mock vendor, M2 ingestion)
 export * from "./vendor.js";
+// Ingestion job status and run history (M2)
+export * from "./ingestion.js";
 
 // ---------------------------------------------------------------------------
 // Roles
@@ -37,5 +39,7 @@ export const HealthResponseSchema = z.object({
   version: z.string(),
   // How long the API process has been running, in seconds
   uptimeSeconds: z.number().nonnegative(),
+  // Can the API reach its database? (M2)
+  database: z.enum(["ok", "down"]),
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
