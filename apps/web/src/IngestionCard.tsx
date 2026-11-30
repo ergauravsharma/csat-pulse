@@ -5,10 +5,13 @@
  * "Last updated" matters: in v1 the whole point was that managers saw DSAT
  * feedback within ~20 minutes instead of 3 days, so data freshness is the
  * first thing a manager (or an on-call engineer) should be able to see.
+ *
+ * Totals are scoped by the API (a manager sees their team's counts).
+ * Admins also get a "Run now" button (M3: role-based, replacing M2's token).
  */
 import { useEffect, useState } from "react";
 import type { IngestionRun, IngestionStatus } from "@csat-pulse/shared";
-import { fetchIngestionStatus, fetchRecentRuns } from "./api";
+import { fetchIngestionStatus, fetchRecentRuns, runIngestionNow } from "./api";
 
 const REFRESH_MS = 30_000;
 
@@ -39,18 +42,37 @@ type CardState =
   | { state: "ready"; status: IngestionStatus; runs: IngestionRun[] }
   | { state: "error"; message: string };
 
-export function IngestionCard() {
+export function IngestionCard({ canRun = false }: { canRun?: boolean }) {
   const [card, setCard] = useState<CardState>({ state: "loading" });
+  const [running, setRunning] = useState(false);
+  const [runMessage, setRunMessage] = useState<string | null>(null);
+  // Bumping this number makes the effect below load again (after "Run now")
+  const [reloadKey, setReloadKey] = useState(0);
+
+  async function runNow() {
+    setRunning(true);
+    setRunMessage(null);
+    try {
+      const run = await runIngestionNow();
+      setRunMessage(describeRun(run));
+    } catch (e) {
+      setRunMessage((e as Error).message);
+    } finally {
+      setRunning(false);
+      setReloadKey((k) => k + 1);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function load() {
       try {
-        // Ask for both at the same time instead of one after the other
+        // Ask for both at the same time instead of one after the other.
+        // Run history is admin-only (it holds company-wide counts)
         const [status, runs] = await Promise.all([
           fetchIngestionStatus(controller.signal),
-          fetchRecentRuns(5, controller.signal),
+          canRun ? fetchRecentRuns(5, controller.signal) : Promise.resolve([]),
         ]);
         setCard({ state: "ready", status, runs });
       } catch (error) {
@@ -64,11 +86,19 @@ export function IngestionCard() {
       controller.abort();
       clearInterval(timer);
     };
-  }, []);
+  }, [reloadKey, canRun]);
 
   return (
     <section className="card">
-      <h2>Data ingestion</h2>
+      <div className="card-head">
+        <h2>Data ingestion</h2>
+        {canRun && (
+          <button type="button" onClick={runNow} disabled={running}>
+            {running ? "Running…" : "Run now"}
+          </button>
+        )}
+      </div>
+      {runMessage && <p className="muted">Last manual run: {runMessage}</p>}
       {card.state === "loading" && <p className="badge">Loading…</p>}
       {card.state === "error" && <p className="badge badge-down">Couldn't load ingestion status: {card.message}</p>}
       {card.state === "ready" && <IngestionDetails status={card.status} runs={card.runs} />}
@@ -91,7 +121,7 @@ function IngestionDetails({ status, runs }: { status: IngestionStatus; runs: Ing
       </p>
 
       <div className="stats">
-        <Stat label="Survey cases" value={status.totals.responses} />
+        <Stat label="Survey cases (your scope)" value={status.totals.responses} />
         <Stat label="DSATs" value={status.totals.dsats} />
         <Stat label="Open DSATs" value={status.totals.openDsats} />
       </div>

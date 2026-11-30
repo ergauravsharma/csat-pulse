@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { IngestionRunSchema, IngestionStatusSchema } from "@csat-pulse/shared";
 import { dsats, surveyResponses } from "../src/db/schema.js";
 import { surveysToCsv } from "@csat-pulse/fake-data";
-import { ADMIN, createTestWorld, distinctCases, END } from "./helpers.js";
+import { ADMIN_EMAIL, createTestWorld, distinctCases, END, signIn } from "./helpers.js";
 
 let world: Awaited<ReturnType<typeof createTestWorld>> | undefined;
 afterEach(async () => {
@@ -178,46 +178,53 @@ describe("backfill and CSV", () => {
 });
 
 describe("HTTP routes", () => {
-  it("status and runs are readable; actions need the admin token", async () => {
+  it("status needs a login; actions need the admin role", async () => {
     world = await createTestWorld({ surveys: 50 });
 
+    expect((await request(world.app).get("/api/ingestion/status")).status).toBe(401);
     expect((await request(world.app).post("/api/ingestion/run")).status).toBe(401);
 
-    const run = await request(world.app).post("/api/ingestion/run").set(ADMIN);
+    const admin = await signIn(world.app, ADMIN_EMAIL);
+    const run = await admin.post("/api/ingestion/run");
     expect(run.status).toBe(200);
     expect(run.body.run.inserted).toBe(distinctCases(vendorSurveys(world)));
 
-    const status = await request(world.app).get("/api/ingestion/status");
+    const status = await admin.get("/api/ingestion/status");
     expect(IngestionStatusSchema.safeParse(status.body).success).toBe(true);
     expect(status.body.totals.responses).toBe(distinctCases(vendorSurveys(world)));
     expect(status.body.lastSuccessAt).not.toBeNull();
 
-    const runs = await request(world.app).get("/api/ingestion/runs?limit=5");
+    const runs = await admin.get("/api/ingestion/runs?limit=5");
     expect(runs.body.runs).toHaveLength(1);
+
+    // A manager (created by the roster sync) may look, but not run anything
+    const managerEmail = world.dataset.roster.managers[0]!.email;
+    const manager = await signIn(world.app, managerEmail);
+    expect((await manager.get("/api/ingestion/status")).status).toBe(200);
+    expect((await manager.post("/api/ingestion/run")).status).toBe(403);
   });
 
   it("validates backfill dates and CSV uploads", async () => {
     world = await createTestWorld({ surveys: 20 });
-    const badRange = await request(world.app).post("/api/ingestion/backfill").set(ADMIN).send({ from: "2026-10-15T00:00:00Z", to: "2026-10-01T00:00:00Z" });
+    const admin = await signIn(world.app, ADMIN_EMAIL);
+
+    const badRange = await admin.post("/api/ingestion/backfill").send({ from: "2026-10-15T00:00:00Z", to: "2026-10-01T00:00:00Z" });
     expect(badRange.status).toBe(400);
 
-    const badCsv = await request(world.app).post("/api/ingestion/csv").set(ADMIN).set("Content-Type", "text/csv").send("just,some,columns\n1,2,3\n");
+    const badCsv = await admin.post("/api/ingestion/csv").set("Content-Type", "text/csv").send("just,some,columns\n1,2,3\n");
     expect(badCsv.status).toBe(400);
     expect(badCsv.body.error).toMatch(/Missing column/);
 
-    const goodCsv = await request(world.app)
-      .post("/api/ingestion/csv")
-      .set(ADMIN)
-      .set("Content-Type", "text/csv")
-      .send(surveysToCsv(vendorSurveys(world)));
+    const goodCsv = await admin.post("/api/ingestion/csv").set("Content-Type", "text/csv").send(surveysToCsv(vendorSurveys(world)));
     expect(goodCsv.status).toBe(200);
     expect(goodCsv.body.run.kind).toBe("csv");
   });
 
   it("answers 409 if a run is already in progress", async () => {
     world = await createTestWorld({ surveys: 500 });
+    const admin = await signIn(world.app, ADMIN_EMAIL);
     const first = world.ingestion.runPoll(); // don't wait for it
-    const second = await request(world.app).post("/api/ingestion/run").set(ADMIN);
+    const second = await admin.post("/api/ingestion/run");
     expect(second.status).toBe(409);
     await first;
   });

@@ -1,18 +1,21 @@
 /**
  * /api/ingestion: see and control the ingestion job.
  *
- *   GET  /api/ingestion/status         totals, last run, last success (public)
- *   GET  /api/ingestion/runs?limit=20  recent runs (public)
- *   POST /api/ingestion/run            poll now                     (admin token)
- *   POST /api/ingestion/backfill       {"from": ISO, "to": ISO}     (admin token)
- *   POST /api/ingestion/csv            CSV file as the request body (admin token)
+ *   GET  /api/ingestion/status         totals (in YOUR scope), last success; last run for admins  (signed in)
+ *   GET  /api/ingestion/runs?limit=20  recent runs                                                (admin)
+ *   POST /api/ingestion/run            poll now                                        (admin)
+ *   POST /api/ingestion/backfill       {"from": ISO, "to": ISO}                        (admin)
+ *   POST /api/ingestion/csv            CSV file as the request body                    (admin)
+ *
+ * M2 protected the actions with a shared token; M3 replaces it with the admin role.
  */
 import express, { Router, type Response } from "express";
 import { z } from "zod";
 import type { IngestionRun } from "@csat-pulse/shared";
 import { CsvFormatError } from "../ingestion/csv.js";
 import { AlreadyRunningError, type IngestionService } from "../ingestion/service.js";
-import { requireAdminToken } from "../middleware/require-admin.js";
+import { requireAuth, requireRole } from "../auth/middleware.js";
+import { responsesInScope } from "../auth/scope.js";
 
 const BackfillSchema = z
   .object({ from: z.iso.datetime({ offset: true }), to: z.iso.datetime({ offset: true }) })
@@ -23,15 +26,18 @@ function sendRun(res: Response, run: IngestionRun, extra: object = {}) {
   res.status(run.status === "succeeded" ? 200 : 502).json({ run, ...extra });
 }
 
-export function ingestionRouter(service: IngestionService, adminToken: string) {
+export function ingestionRouter(service: IngestionService) {
   const router = Router();
-  const admin = requireAdminToken(adminToken);
+  const admin = requireRole("admin");
 
-  router.get("/status", async (_req, res) => {
-    res.json(await service.status());
+  router.get("/status", requireAuth, async (req, res) => {
+    const status = await service.status(responsesInScope(req.scope!));
+    // Run details hold company-wide counts ("+5,173 new"), so only admins get them.
+    // Everyone else still sees how fresh the data is (lastSuccessAt) and THEIR totals.
+    res.json(req.user!.role === "admin" ? status : { ...status, lastRun: null });
   });
 
-  router.get("/runs", async (req, res) => {
+  router.get("/runs", admin, async (req, res) => {
     const limit = z.coerce.number().int().min(1).max(100).catch(20).parse(req.query.limit);
     res.json({ runs: await service.listRuns(limit) });
   });

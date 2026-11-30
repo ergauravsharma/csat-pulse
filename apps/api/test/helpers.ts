@@ -14,6 +14,10 @@ import { generateDataset } from "@csat-pulse/fake-data";
 import { createVendorApp, ResponseStore } from "@csat-pulse/mock-vendor";
 import type { VendorSurvey } from "@csat-pulse/shared";
 import pg from "pg";
+import request from "supertest";
+import { expect } from "vitest";
+import { DemoUsers } from "../src/auth/demo-users.js";
+import { LoginRateLimiter } from "../src/auth/rate-limit.js";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db/client.js";
@@ -22,8 +26,8 @@ import { VendorClient } from "../src/ingestion/vendor-client.js";
 
 export const END = new Date("2026-12-01T00:00:00Z");
 export const VENDOR_KEY = "test-vendor-key";
-export const ADMIN_TOKEN = "test-admin-token";
-export const ADMIN = { Authorization: `Bearer ${ADMIN_TOKEN}` };
+export const DEMO_PASSWORD = "demo-pass-123";
+export const ADMIN_EMAIL = "admin@demo.example";
 
 export interface TestWorldOptions {
   surveys?: number;
@@ -58,7 +62,7 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
     PGLITE_DIR: "memory://",
     VENDOR_BASE_URL: vendorUrl,
     VENDOR_API_KEY: VENDOR_KEY,
-    INGEST_ADMIN_TOKEN: ADMIN_TOKEN,
+    DEMO_PASSWORD,
   });
   const server = await freshServerDatabase();
   const database = await openDatabase({
@@ -69,13 +73,25 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
 
   // 3. The ingestion service. Retries wait 0 ms so tests stay fast
   let apiKey = options.apiSendsKey ?? VENDOR_KEY;
+  // 4. Demo logins (admin now; site + manager logins after the first roster sync)
+  const demoUsers = new DemoUsers(database.db, DEMO_PASSWORD);
+  await demoUsers.ensure();
+  const limiter = new LoginRateLimiter();
+
   const ingestion = new IngestionService(
     database.db,
     () => new VendorClient({ baseUrl: vendorUrl, apiKey, sleep: async () => {} }),
-    { overlapMinutes: 60, initialLookbackDays: 200, scheduleMinutes: null, pageSize: 250, now: () => new Date(END.getTime() + 60 * 60_000) },
+    {
+      onRosterSynced: () => demoUsers.ensure(),
+      overlapMinutes: 60,
+      initialLookbackDays: 200,
+      scheduleMinutes: null,
+      pageSize: 250,
+      now: () => new Date(END.getTime() + 60 * 60_000),
+    },
   );
 
-  const app = createApp(config, { database, ingestion });
+  const app = createApp(config, { database, ingestion, demoUsers, limiter });
 
   return {
     app,
@@ -85,6 +101,8 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
     ingestion,
     dataset,
     vendorStore,
+    demoUsers,
+    limiter,
     /** Change the key the API uses (e.g. fix a wrong key) */
     setApiKey: (key: string) => {
       apiKey = key;
@@ -97,6 +115,17 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
       await server?.drop();
     },
   };
+}
+
+/**
+ * Sign in through the real login endpoint. Returns a supertest "agent",
+ * which keeps the session cookie like a browser, for the following requests.
+ */
+export async function signIn(app: Parameters<typeof request.agent>[0], email: string, password = DEMO_PASSWORD) {
+  const agent = request.agent(app);
+  const res = await agent.post("/api/auth/login").send({ email, password });
+  expect(res.status, `login as ${email}: ${JSON.stringify(res.body)}`).toBe(200);
+  return agent;
 }
 
 /** Distinct cases in the vendor data (= expected survey_responses rows) */

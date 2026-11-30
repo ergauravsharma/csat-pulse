@@ -5,6 +5,8 @@
  */
 import { loadConfig } from "./config.js";
 import { createApp } from "./app.js";
+import { DemoUsers } from "./auth/demo-users.js";
+import { deleteExpiredSessions } from "./auth/sessions.js";
 import { openDatabase } from "./db/client.js";
 import { startScheduler } from "./ingestion/scheduler.js";
 import { IngestionService } from "./ingestion/service.js";
@@ -20,10 +22,24 @@ const database = await openDatabase({
 });
 console.log(`Database: ${database.kind === "pglite" ? `PGlite at ${config.PGLITE_DIR}` : "Postgres (DATABASE_URL)"}`);
 
+// Demo logins for every role (on by default outside production)
+const demoUsers = config.DEMO_USERS ? new DemoUsers(database.db, config.DEMO_PASSWORD) : null;
+if (demoUsers) {
+  const added = await demoUsers.ensure(); // the admin now; site + manager logins once the roster arrives
+  if (added) console.log(`Demo logins: added ${added} (password: ${config.DEMO_PASSWORD})`);
+}
+
 const ingestion = new IngestionService(
   database.db,
   () => new VendorClient({ baseUrl: config.VENDOR_BASE_URL, apiKey: config.VENDOR_API_KEY }),
   {
+    // New managers in the roster get a demo login straight away
+    onRosterSynced: demoUsers
+      ? async () => {
+          const added = await demoUsers.ensure();
+          if (added) console.log(`Demo logins: added ${added} for new roster entries`);
+        }
+      : undefined,
     overlapMinutes: config.INGEST_OVERLAP_MINUTES,
     initialLookbackDays: config.INGEST_INITIAL_LOOKBACK_DAYS,
     scheduleMinutes: config.INGEST_ENABLED ? config.INGEST_EVERY_MINUTES : null,
@@ -32,7 +48,11 @@ const ingestion = new IngestionService(
 const interrupted = await ingestion.markInterruptedRuns();
 if (interrupted) console.log(`Marked ${interrupted} interrupted ingestion run(s) as failed`);
 
-const app = createApp(config, { database, ingestion });
+const app = createApp(config, { database, ingestion, demoUsers });
+
+// Tidy up expired logins once an hour
+const sessionCleanup = setInterval(() => deleteExpiredSessions(database.db).catch(console.error), 60 * 60_000);
+sessionCleanup.unref();
 const server = app.listen(config.API_PORT, () => {
   console.log(`CSAT Pulse API listening on http://localhost:${config.API_PORT} (${config.NODE_ENV})`);
 });

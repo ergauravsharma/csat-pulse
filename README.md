@@ -2,7 +2,7 @@
 
 **CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category, drafts the coaching note and summarises the week's themes.
 
-> **Status:** M2 done (ingestion: vendor → database, no duplicates, every run logged). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
+> **Status:** M3 done (logins + per-site access: each person sees only their site or team). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
 > All data in this project is **fake**, generated for the demo.
 
 ---
@@ -18,7 +18,7 @@ I built and ran a CSAT/DSAT platform for a global support organisation between 2
 | **v3 (this repo)** | Rebuilt from scratch: one codebase for every site, typed end to end, tested, CI, AI features. | — |
 
 What v3 does differently:
-1. **One codebase, many sites.** Access is decided by each user's site and role, not by copying the app.
+1. **One codebase, many sites.** Access is decided by each user's site and role, not by copying the app. 5 job roles + a site per user, instead of v2's 10 site-specific roles.
 2. **No secrets in git.** Only `.env.example` is committed, and settings are validated at startup.
 3. **Layered code.** Routes → services → data, with one router per feature.
 4. **Aggregation in the database** (SQL `GROUP BY`), not loops in JavaScript.
@@ -55,7 +55,7 @@ flowchart LR
 ```
 csat-pulse/
 ├── apps/
-│   ├── api/          Express API: db/ (schema, migrations), ingestion/ (poll, upsert, CSV), routes/
+│   ├── api/          Express API: auth/ (sessions, roles, scopes), db/, ingestion/, routes/
 │   ├── web/          React front end (Vite)
 │   └── mock-vendor/  fake third-party survey API (auth, cursor paging, failures, live feed)
 ├── packages/
@@ -76,7 +76,7 @@ cp .env.example .env       # Windows PowerShell: copy .env.example .env
 npm run dev                # API :4000 + web :5173 + mock vendor :4010
 ```
 
-Open http://localhost:5173. The status card should say **API is up**, and the **Data ingestion** card fills in a few seconds after the API starts (the mock vendor must be running).
+Open http://localhost:5173 and sign in. The login page lists **demo accounts for every role** (password `demo-pass-123`). Try a manager, then the admin, to see access per site in action.
 
 Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm run dev:web`, `npm run dev:vendor`.
 
@@ -96,7 +96,7 @@ Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm
 - [x] **M0:** project setup, API health check, web shell, CI
 - [x] **M1:** fake data generator + mock survey vendor API ([notes](docs/milestones/M1-fake-data-and-mock-vendor.md))
 - [x] **M2:** ingestion job (poll, upsert, back-fill, CSV upload, run log) ([notes](docs/milestones/M2-ingestion.md))
-- [ ] **M3:** login + multi-site role-based access
+- [x] **M3:** login + multi-site role-based access ([notes](docs/milestones/M3-logins-and-access.md))
 - [ ] **M4:** DSAT workflow (manager queue, root-cause tagging, coaching, QA review)
 - [ ] **M5:** dashboards + fiscal reports + exports
 - [ ] **M6:** agent emails + searchable fix library

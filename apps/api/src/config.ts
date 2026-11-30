@@ -9,7 +9,6 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 
-export const DEV_ADMIN_TOKEN = "dev-admin-token";
 export const DEV_VENDOR_KEY = "dev-vendor-key";
 
 /** Treat "" the same as "not set" (a blank line in .env like DATABASE_URL=) */
@@ -38,20 +37,25 @@ const EnvSchema = z
     INGEST_OVERLAP_MINUTES: z.coerce.number().nonnegative().default(60),
     // The very first poll reads this far back
     INGEST_INITIAL_LOOKBACK_DAYS: z.coerce.number().positive().default(200),
-    // Needed for "run now", backfill and CSV upload until real logins arrive in M3
-    INGEST_ADMIN_TOKEN: z.string().min(8).default(DEV_ADMIN_TOKEN),
+
+    // --- Logins (M3) ---
+    SESSION_DAYS: z.coerce.number().positive().default(7), // how long a login lasts
+    // Demo logins for every role (see auth/demo-users.ts). Default: on, except in production
+    DEMO_USERS: z.stringbool().optional(),
+    DEMO_PASSWORD: z.string().min(8).default("demo-pass-123"),
   })
   // A public deployment must never use the well-known dev secrets
-  .refine((env) => env.NODE_ENV !== "production" || env.INGEST_ADMIN_TOKEN !== DEV_ADMIN_TOKEN, {
-    message: "Set a real INGEST_ADMIN_TOKEN in production",
-    path: ["INGEST_ADMIN_TOKEN"],
-  })
   .refine((env) => env.NODE_ENV !== "production" || env.VENDOR_API_KEY !== DEV_VENDOR_KEY, {
     message: "Set a real VENDOR_API_KEY in production",
     path: ["VENDOR_API_KEY"],
   });
 
-export type Config = z.infer<typeof EnvSchema> & { corsOrigins: string[] };
+export type Config = Omit<z.infer<typeof EnvSchema>, "DEMO_USERS"> & {
+  corsOrigins: string[];
+  DEMO_USERS: boolean;
+  /** Cookies get the Secure flag (HTTPS only) in production */
+  secureCookies: boolean;
+};
 
 /** Read and validate the environment. Throws a readable error if anything is wrong. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -67,6 +71,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   return {
     ...parsed.data,
+    DEMO_USERS: parsed.data.DEMO_USERS ?? parsed.data.NODE_ENV !== "production",
+    secureCookies: parsed.data.NODE_ENV === "production",
     PGLITE_DIR: parsed.data.PGLITE_DIR === "memory://" ? "memory://" : resolve(parsed.data.PGLITE_DIR),
     corsOrigins: parsed.data.CORS_ORIGINS.split(",").map((origin) => origin.trim()),
   };

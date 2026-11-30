@@ -12,17 +12,28 @@ import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import type { Config } from "./config.js";
 import type { Database } from "./db/client.js";
+import type { DemoUsers } from "./auth/demo-users.js";
+import { checkOrigin, loadUser } from "./auth/middleware.js";
+import { LoginRateLimiter } from "./auth/rate-limit.js";
 import type { IngestionService } from "./ingestion/service.js";
+import { authRouter } from "./routes/auth.js";
+import { dsatsRouter } from "./routes/dsats.js";
 import { healthRouter } from "./routes/health.js";
 import { ingestionRouter } from "./routes/ingestion.js";
 
 export interface AppDeps {
   database: Database;
   ingestion: IngestionService;
+  /** null when DEMO_USERS is off */
+  demoUsers: DemoUsers | null;
+  /** Tests pass their own, to control time */
+  limiter?: LoginRateLimiter;
 }
 
 export function createApp(config: Config, deps: AppDeps) {
   const app = express();
+  // Behind a hosting platform's proxy (M8), trust it for the real client IP (used by the login rate limit)
+  if (config.NODE_ENV === "production") app.set("trust proxy", 1);
 
   // Security headers (no-sniff, frame protection, etc.) with sensible defaults
   app.use(helmet());
@@ -41,9 +52,25 @@ export function createApp(config: Config, deps: AppDeps) {
     next();
   });
 
+  // Block state-changing requests sent from other websites (CSRF), then
+  // work out who is calling from their session cookie (sets req.user + req.scope)
+  app.use("/api", checkOrigin(config.corsOrigins));
+  app.use("/api", loadUser(deps.database.db));
+
   // Every route lives under /api, one router per feature (no 1,800-line route file)
   app.use("/api/health", healthRouter(deps.database.ping));
-  app.use("/api/ingestion", ingestionRouter(deps.ingestion, config.INGEST_ADMIN_TOKEN));
+  app.use(
+    "/api/auth",
+    authRouter({
+      db: deps.database.db,
+      limiter: deps.limiter ?? new LoginRateLimiter(),
+      sessionDays: config.SESSION_DAYS,
+      secureCookies: config.secureCookies,
+      demoUsers: deps.demoUsers,
+    }),
+  );
+  app.use("/api/dsats", dsatsRouter(deps.database.db));
+  app.use("/api/ingestion", ingestionRouter(deps.ingestion));
 
   // Unknown /api routes get a JSON 404 instead of Express's HTML page
   app.use("/api", (_req, res) => {
