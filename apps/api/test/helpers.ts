@@ -1,0 +1,132 @@
+/**
+ * Test setup shared by the API tests: a REAL mock vendor on a random local
+ * port, a fresh database, and the API wired to both.
+ * Each call gives a fresh, isolated world: nothing leaks between tests.
+ *
+ * Database: in-memory PGlite by default (nothing to install). If
+ * TEST_DATABASE_URL points at a Postgres server (CI does this), each world
+ * gets its OWN new database on that server instead, dropped afterwards.
+ * Same tests, both drivers, so production's driver is proven too.
+ */
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { generateDataset } from "@csat-pulse/fake-data";
+import { createVendorApp, ResponseStore } from "@csat-pulse/mock-vendor";
+import type { VendorSurvey } from "@csat-pulse/shared";
+import pg from "pg";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+import { openDatabase } from "../src/db/client.js";
+import { IngestionService } from "../src/ingestion/service.js";
+import { VendorClient } from "../src/ingestion/vendor-client.js";
+
+export const END = new Date("2026-12-01T00:00:00Z");
+export const VENDOR_KEY = "test-vendor-key";
+export const ADMIN_TOKEN = "test-admin-token";
+export const ADMIN = { Authorization: `Bearer ${ADMIN_TOKEN}` };
+
+export interface TestWorldOptions {
+  surveys?: number;
+  /** Share of vendor calls that fail with 503 */
+  failureRate?: number;
+  /** Random source for the vendor's failures (to make them predictable) */
+  random?: () => number;
+  /** The key the API sends (set wrong to test auth failures) */
+  apiSendsKey?: string;
+}
+
+export async function createTestWorld(options: TestWorldOptions = {}) {
+  // 1. The fake vendor, listening on port 0 = "any free port"
+  const dataset = generateDataset({ seed: 42, surveys: options.surveys ?? 1000, months: 6, end: END });
+  const vendorStore = new ResponseStore(dataset.history.map((g) => g.survey));
+  const vendorApp = createVendorApp({
+    store: vendorStore,
+    roster: dataset.roster,
+    factory: dataset.factory,
+    apiKey: VENDOR_KEY,
+    failureRate: options.failureRate ?? 0,
+    random: options.random,
+  });
+  const vendorServer: Server = await new Promise((resolve) => {
+    const s = vendorApp.listen(0, () => resolve(s));
+  });
+  const vendorUrl = `http://127.0.0.1:${(vendorServer.address() as AddressInfo).port}`;
+
+  // 2. A throwaway in-memory database with all migrations applied
+  const config = loadConfig({
+    NODE_ENV: "test",
+    PGLITE_DIR: "memory://",
+    VENDOR_BASE_URL: vendorUrl,
+    VENDOR_API_KEY: VENDOR_KEY,
+    INGEST_ADMIN_TOKEN: ADMIN_TOKEN,
+  });
+  const server = await freshServerDatabase();
+  const database = await openDatabase({
+    databaseUrl: server?.url,
+    pgliteDir: "memory://",
+    migrationsDir: config.MIGRATIONS_DIR,
+  });
+
+  // 3. The ingestion service. Retries wait 0 ms so tests stay fast
+  let apiKey = options.apiSendsKey ?? VENDOR_KEY;
+  const ingestion = new IngestionService(
+    database.db,
+    () => new VendorClient({ baseUrl: vendorUrl, apiKey, sleep: async () => {} }),
+    { overlapMinutes: 60, initialLookbackDays: 200, scheduleMinutes: null, pageSize: 250, now: () => new Date(END.getTime() + 60 * 60_000) },
+  );
+
+  const app = createApp(config, { database, ingestion });
+
+  return {
+    app,
+    config,
+    database,
+    db: database.db,
+    ingestion,
+    dataset,
+    vendorStore,
+    /** Change the key the API uses (e.g. fix a wrong key) */
+    setApiKey: (key: string) => {
+      apiKey = key;
+    },
+    /** Add a survey to the vendor, as if a customer just submitted it */
+    addVendorSurvey: (survey: VendorSurvey) => vendorStore.add(survey),
+    close: async () => {
+      await new Promise((r) => vendorServer.close(r));
+      await database.close();
+      await server?.drop();
+    },
+  };
+}
+
+/** Distinct cases in the vendor data (= expected survey_responses rows) */
+export function distinctCases(surveys: VendorSurvey[]): number {
+  return new Set(surveys.map((s) => s.case_id)).size;
+}
+
+/**
+ * With TEST_DATABASE_URL set: create a uniquely named database for one test
+ * world and return its URL plus a function to drop it. Without: null (use PGlite).
+ */
+async function freshServerDatabase(): Promise<{ url: string; drop: () => Promise<void> } | null> {
+  const base = process.env.TEST_DATABASE_URL;
+  if (!base) return null;
+
+  const name = `csat_test_${process.pid}_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+  const admin = new pg.Client({ connectionString: base });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE "${name}"`);
+  await admin.end();
+
+  const url = new URL(base);
+  url.pathname = `/${name}`;
+  return {
+    url: url.toString(),
+    drop: async () => {
+      const c = new pg.Client({ connectionString: base });
+      await c.connect();
+      await c.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+      await c.end();
+    },
+  };
+}

@@ -1,0 +1,130 @@
+/**
+ * Database tables (Drizzle ORM). Change this file, then run
+ * `npm run db:generate -w apps/api` to create a migration in apps/api/drizzle/.
+ * Migrations run automatically when the API starts.
+ *
+ * Column names are written out in snake_case so the SQL is easy to read
+ * in any database tool; the TypeScript names are camelCase.
+ */
+import { boolean, index, integer, pgTable, smallint, text, timestamp } from "drizzle-orm/pg-core";
+
+/** timestamptz = timestamp WITH time zone: always stored in UTC, no ambiguity */
+const time = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+// ---------------------------------------------------------------------------
+// Roster: synced from the vendor's /v1/roster on every poll
+// ---------------------------------------------------------------------------
+
+export const sites = pgTable("sites", {
+  code: text("code").primaryKey(), // e.g. "MNL"
+  name: text("name").notNull(),
+  city: text("city").notNull(),
+  timezone: text("timezone").notNull(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+export const managers = pgTable("managers", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  siteCode: text("site_code").notNull().references(() => sites.code),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+export const agents = pgTable("agents", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  siteCode: text("site_code").notNull().references(() => sites.code),
+  managerId: text("manager_id").notNull().references(() => managers.id),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Survey responses: ONE ROW PER SUPPORT CASE (case_id is the primary key).
+// A resubmitted survey updates the row instead of adding a second one.
+// ---------------------------------------------------------------------------
+
+export const surveyResponses = pgTable(
+  "survey_responses",
+  {
+    caseId: text("case_id").primaryKey(),
+    surveyId: text("survey_id").notNull(), // the latest survey for this case
+    respondedAt: time("responded_at").notNull(),
+    channel: text("channel").notNull(),
+    product: text("product").notNull(),
+    language: text("language").notNull(),
+    // No foreign key on agent_id on purpose: a survey can arrive before the
+    // roster knows the agent (new hire). We keep it and fill site/manager later.
+    agentId: text("agent_id").notNull(),
+    // Snapshot of the agent's site and manager WHEN the survey came in, so
+    // history stays correct if the agent moves teams later
+    siteCode: text("site_code"),
+    managerId: text("manager_id"),
+    csat: smallint("csat").notNull(),
+    ces: smallint("ces").notNull(),
+    fcr: boolean("fcr").notNull(),
+    comment: text("comment"),
+    isDsat: boolean("is_dsat").notNull(),
+    // How many different surveys we've received for this case (2+ = resubmitted)
+    submissions: integer("submissions").notNull().default(1),
+    source: text("source").notNull(), // "api" or "csv"
+    firstSeenAt: time("first_seen_at").notNull().defaultNow(),
+    updatedAt: time("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    // Indexes for the questions we'll ask most: "by time", "by site over time", "by agent"
+    index("survey_responses_responded_at_idx").on(t.respondedAt),
+    index("survey_responses_site_time_idx").on(t.siteCode, t.respondedAt),
+    index("survey_responses_agent_idx").on(t.agentId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// DSATs: one per dissatisfied case, routed to the agent's manager (M4 works these)
+// ---------------------------------------------------------------------------
+
+export const dsats = pgTable(
+  "dsats",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    caseId: text("case_id")
+      .notNull()
+      .unique() // one DSAT per case, however many times it's resubmitted
+      .references(() => surveyResponses.caseId),
+    status: text("status").notNull().default("open"), // see DSAT_STATUSES in @csat-pulse/shared
+    assignedManagerId: text("assigned_manager_id"),
+    createdAt: time("created_at").notNull().defaultNow(),
+    updatedAt: time("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("dsats_status_idx").on(t.status), index("dsats_manager_idx").on(t.assignedManagerId)],
+);
+
+// ---------------------------------------------------------------------------
+// Ingestion runs: a log of every poll / backfill / CSV import
+// ---------------------------------------------------------------------------
+
+export const ingestionRuns = pgTable(
+  "ingestion_runs",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    kind: text("kind").notNull(), // poll | backfill | csv
+    status: text("status").notNull(), // running | succeeded | failed
+    startedAt: time("started_at").notNull().defaultNow(),
+    finishedAt: time("finished_at"),
+    since: time("since"),
+    until: time("until"),
+    highWatermark: time("high_watermark"),
+    pages: integer("pages").notNull().default(0),
+    fetched: integer("fetched").notNull().default(0),
+    inserted: integer("inserted").notNull().default(0),
+    updated: integer("updated").notNull().default(0),
+    unchanged: integer("unchanged").notNull().default(0),
+    rejected: integer("rejected").notNull().default(0),
+    newDsats: integer("new_dsats").notNull().default(0),
+    withdrawnDsats: integer("withdrawn_dsats").notNull().default(0),
+    retries: integer("retries").notNull().default(0),
+    error: text("error"),
+  },
+  (t) => [index("ingestion_runs_kind_status_idx").on(t.kind, t.status, t.startedAt)],
+);

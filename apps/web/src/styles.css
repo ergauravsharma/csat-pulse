@@ -49,3 +49,56 @@ body {
   background: #ffe3e3;
   color: #610404;
 }
+
+.card h3 {
+  font-size: 0.85rem;
+  color: #52606d;
+  margin: 16px 0 6px;
+}
+
+/* Three numbers side by side */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.stat {
+  background: #f5f7fa;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 0.8rem;
+  color: #52606d;
+}
+
+.runs {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.runs li {
+  padding: 4px 0;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.run-time {
+  display: inline-block;
+  min-width: 90px;
+  color: #7b8794;
+}
+
+.run-failed {
+  color: #610404;
+}
