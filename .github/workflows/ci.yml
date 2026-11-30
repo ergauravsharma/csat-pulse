@@ -1,0 +1,25 @@
+# Runs on every push and pull request: type-check, test, build.
+# A red X on GitHub means something is broken before anyone deploys it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # npm ci installs exactly what package-lock.json says (repeatable builds)
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

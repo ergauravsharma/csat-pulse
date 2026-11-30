@@ -1,0 +1,29 @@
+# Local services for development. Start: `npm run db:up`. Stop: `npm run db:down`.
+# These passwords are for your laptop only; real ones come from the host's settings.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: csat
+      POSTGRES_PASSWORD: csat_dev_password
+      POSTGRES_DB: csat_pulse
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data # keeps data between restarts
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U csat -d csat_pulse"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Fake email server: catches every email the app sends (agent DSAT emails, M6).
+  # Open http://localhost:8025 to read them. Nothing ever reaches a real inbox.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025" # SMTP (the app sends here)
+      - "8025:8025" # web inbox
+
+volumes:
+  pgdata:

@@ -1,0 +1,17 @@
+{
+  // Shared TypeScript settings. Each app's tsconfig.json "extends" this file,
+  // so strictness is the same everywhere in the repo.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",   // lets apps import @csat-pulse/shared straight from its .ts source
+    "strict": true,                   // catch null/undefined and type mistakes at compile time
+    "noUncheckedIndexedAccess": true, // arr[0] might be undefined: make us handle it
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true                    // tsc only type-checks; tsup and Vite do the actual builds
+  }
+}

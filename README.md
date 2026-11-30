@@ -1,0 +1,100 @@
+# CSAT Pulse
+
+**CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category, drafts the coaching note and summarises the week's themes.
+
+> **Status:** M0 (project setup). See the [roadmap](#roadmap).
+> All data in this project is **fake**, generated for the demo.
+
+---
+
+## Why this exists: v1 → v2 → v3
+
+I built and ran a CSAT/DSAT platform for a global support organisation between 2021 and 2024. It was used by about 56 managers across 15 offices and 21 partner BPO sites, and handled 1,000+ DSATs a month.
+
+| | What it did | What I learned |
+|---|---|---|
+| **v1 (2021)** | Pulled surveys from the vendor API every 20 minutes into dashboards for each partner site. DSAT feedback now reached managers in about 20 minutes instead of 3 days. | I copied the whole app once per partner (4 copies), so every fix had to be made 4 times. |
+| **v2 (2021–2024)** | Moved to a data-warehouse feed. Added DSAT routing, 3-level root-cause tagging, coaching notes, QA review and fiscal reports. | It worked, but I built it alone with no code review. It had secrets in git, an 1,800-line route file, no tests and no types. |
+| **v3 (this repo)** | Rebuilt from scratch: one codebase for every site, typed end to end, tested, CI, AI features. | — |
+
+What v3 does differently:
+1. **One codebase, many sites.** Access is decided by each user's site and role, not by copying the app.
+2. **No secrets in git.** Only `.env.example` is committed, and settings are validated at startup.
+3. **Layered code.** Routes → services → data, with one router per feature.
+4. **Aggregation in the database** (SQL `GROUP BY`), not loops in JavaScript.
+5. **Types end to end.** The zod schemas in `packages/shared` are used by both the API and the web app.
+6. **Tests and CI** on every push.
+7. **Safe to re-run ingestion.** Records are upserted on case ID, so a back-fill never creates duplicates.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    V[Mock survey vendor] -->|poll every few min| I[Ingestion job]
+    I -->|upsert on case_id| DB[(PostgreSQL)]
+    W[React web app] -->|/api| A[Express API]
+    A --> DB
+    A -->|DSAT emails| M[Mailpit]
+    A -->|suggest category, summaries| G[Gemini]
+```
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Web | React 19, TypeScript, Vite |
+| API | Node 22, Express 5, TypeScript, zod |
+| Shared | `packages/shared`: zod schemas + types used by both sides |
+| Data | PostgreSQL (Docker locally), Prisma (from M1) |
+| Email | Nodemailer → Mailpit locally (M6) |
+| AI | Gemini (M7) |
+| Quality | Vitest + supertest, GitHub Actions CI |
+
+## Project layout
+
+```
+csat-pulse/
+├── apps/
+│   ├── api/        Express API (src/app.ts builds the app, src/server.ts starts it)
+│   └── web/        React front end (Vite)
+├── packages/
+│   └── shared/     types and validation schemas shared by api + web
+├── docker-compose.yml   Postgres + Mailpit for local development
+└── .env.example         every setting, documented
+```
+
+## Run it locally
+
+You need Node 22+ and (from M1 on) Docker Desktop.
+
+```bash
+npm install                # installs every workspace
+cp .env.example .env       # Windows PowerShell: copy .env.example .env
+npm run dev                # API on :4000 + web on :5173
+```
+
+Open http://localhost:5173. The status card should say **API is up**.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start API and web together, both reload on save |
+| `npm test` | Run all tests |
+| `npm run typecheck` | Type-check every package |
+| `npm run build` | Production build of API and web |
+| `npm run db:up` / `db:down` | Start / stop Postgres and Mailpit (from M1) |
+
+## Roadmap
+
+- [x] **M0:** project setup, API health check, web shell, CI
+- [ ] **M1:** fake data generator + mock survey vendor API
+- [ ] **M2:** ingestion job (poll, upsert, back-fill, CSV upload, run log)
+- [ ] **M3:** login + multi-site role-based access
+- [ ] **M4:** DSAT workflow (manager queue, root-cause tagging, coaching, QA review)
+- [ ] **M5:** dashboards + fiscal reports + exports
+- [ ] **M6:** agent emails + searchable fix library
+- [ ] **M7:** AI (category suggestion with accuracy eval, coaching drafts, weekly themes, ask-your-data)
+- [ ] **M8:** deploy, demo logins, screenshots, demo video
+
+## License
+
+MIT
