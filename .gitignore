@@ -4,6 +4,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Generated fake data (npm run generate): rebuild any time from the seed
+data/
+
 # Secrets: only .env.example is committed
 .env
 .env.*

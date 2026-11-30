@@ -8,6 +8,11 @@
  */
 import { z } from "zod";
 
+// Survey score rules (DSAT threshold, scales, DSAT drivers)
+export * from "./scores.js";
+// The survey vendor's data format (M1 mock vendor, M2 ingestion)
+export * from "./vendor.js";
+
 // ---------------------------------------------------------------------------
 // Roles
 // ---------------------------------------------------------------------------

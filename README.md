@@ -2,7 +2,7 @@
 
 **CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category, drafts the coaching note and summarises the week's themes.
 
-> **Status:** M0 (project setup). See the [roadmap](#roadmap).
+> **Status:** M1 done (fake data + mock survey vendor). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
 > All data in this project is **fake**, generated for the demo.
 
 ---
@@ -30,7 +30,7 @@ What v3 does differently:
 
 ```mermaid
 flowchart LR
-    V[Mock survey vendor] -->|poll every few min| I[Ingestion job]
+    V[Mock survey vendor<br/>apps/mock-vendor] -->|poll every few min| I[Ingestion job]
     I -->|upsert on case_id| DB[(PostgreSQL)]
     W[React web app] -->|/api| A[Express API]
     A --> DB
@@ -55,10 +55,13 @@ flowchart LR
 ```
 csat-pulse/
 ├── apps/
-│   ├── api/        Express API (src/app.ts builds the app, src/server.ts starts it)
-│   └── web/        React front end (Vite)
+│   ├── api/          Express API (src/app.ts builds the app, src/server.ts starts it)
+│   ├── web/          React front end (Vite)
+│   └── mock-vendor/  fake third-party survey API (auth, cursor paging, failures, live feed)
 ├── packages/
-│   └── shared/     types and validation schemas shared by api + web
+│   ├── shared/       types and validation schemas shared by every app
+│   └── fake-data/    seeded generator: org, surveys with realistic patterns, CSV export
+├── docs/milestones/  what each milestone built and why
 ├── docker-compose.yml   Postgres + Mailpit for local development
 └── .env.example         every setting, documented
 ```
@@ -70,14 +73,18 @@ You need Node 22+ and (from M1 on) Docker Desktop.
 ```bash
 npm install                # installs every workspace
 cp .env.example .env       # Windows PowerShell: copy .env.example .env
-npm run dev                # API on :4000 + web on :5173
+npm run dev                # API :4000 + web :5173 + mock vendor :4010
 ```
 
 Open http://localhost:5173. The status card should say **API is up**.
 
+Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm run dev:web`, `npm run dev:vendor`.
+
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start API and web together, both reload on save |
+| `npm run dev` | Start API, web and mock vendor together, all reload on save |
+| `npm run dev:api` / `dev:web` / `dev:vendor` | Start just one of them |
+| `npm run generate` | Write a fake data set to `data/generated/` (JSON + CSV); add `-- --surveys 20000 --seed 7` to change it |
 | `npm test` | Run all tests |
 | `npm run typecheck` | Type-check every package |
 | `npm run build` | Production build of API and web |
@@ -86,7 +93,7 @@ Open http://localhost:5173. The status card should say **API is up**.
 ## Roadmap
 
 - [x] **M0:** project setup, API health check, web shell, CI
-- [ ] **M1:** fake data generator + mock survey vendor API
+- [x] **M1:** fake data generator + mock survey vendor API ([notes](docs/milestones/M1-fake-data-and-mock-vendor.md))
 - [ ] **M2:** ingestion job (poll, upsert, back-fill, CSV upload, run log)
 - [ ] **M3:** login + multi-site role-based access
 - [ ] **M4:** DSAT workflow (manager queue, root-cause tagging, coaching, QA review)
