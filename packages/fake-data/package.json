@@ -1,0 +1,23 @@
+{
+  "name": "@csat-pulse/fake-data",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic fake support data: sites, managers, agents and survey responses.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@csat-pulse/shared": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.2"
+  }
+}

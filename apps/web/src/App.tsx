@@ -56,10 +56,10 @@ export function App() {
       <section className="card">
         <h2>Coming next</h2>
         <ol>
-          <li>M1: fake data generator + mock survey vendor</li>
           <li>M2: ingestion job (dedupe on case ID)</li>
           <li>M3: login + multi-site access</li>
           <li>M4: DSAT workflow</li>
+          <li>M5: dashboards + reports</li>
         </ol>
       </section>
     </main>
