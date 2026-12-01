@@ -504,3 +504,285 @@ textarea,
   display: block;
   margin-left: auto;
 }
+
+/* --- M5: reports --- */
+.shell.wide {
+  max-width: 1080px;
+}
+
+/* A link that looks like a button (CSV downloads) */
+.button-link {
+  display: inline-block;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid #1f6feb;
+  background: #1f6feb;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.button-link.secondary {
+  background: #ffffff;
+  color: #1f6feb;
+}
+
+.filters-card .filters {
+  margin: 0;
+}
+
+/* Segmented control: Week | Month | Fiscal quarter */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.seg button {
+  padding: 3px 10px;
+  font-size: 0.85rem;
+  background: #ffffff;
+  color: #52606d;
+  border-color: #cbd2d9;
+}
+
+.seg button.on {
+  background: #1f2933;
+  color: #ffffff;
+  border-color: #1f2933;
+}
+
+/* KPI tiles */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.kpi {
+  background: #ffffff;
+  border: 1px solid #e4e7eb;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.kpi-title {
+  font-size: 0.8rem;
+  color: #52606d;
+}
+
+.kpi-value {
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 2px 0;
+}
+
+.kpi-delta {
+  font-size: 0.85rem;
+  color: #52606d;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Status text colours, always with an arrow and words, never colour alone */
+.delta-good {
+  color: #006c10;
+}
+
+.delta-bad {
+  color: #dc3c3d;
+}
+
+.kpi-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* Visually hidden, still read by screen readers */
+.sr-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.two-col .card {
+  margin-top: 16px;
+}
+
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mini-stats .stat-value {
+  font-size: 1.2rem;
+}
+
+/* Number columns line up on the right */
+.dsat-table.numbers td:not(:first-child),
+.dsat-table.numbers th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 800px) {
+  .kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .two-col {
+    grid-template-columns: 1fr;
+  }
+  .mini-stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* --- Charts (charts.tsx). The app is light-only, so these are the light-mode tokens. --- */
+.viz-root {
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --series-1: #257de0; /* blue: CSAT, bars */
+  --series-2: #f47230; /* orange: DSAT (low contrast on white, so it always has a direct label + table view) */
+  color: var(--text-primary);
+}
+
+.chart-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.chart-top .link-button {
+  margin-top: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.chart-box {
+  position: relative;
+}
+
+.chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-svg .grid {
+  stroke: #e7e7e7;
+  stroke-width: 1;
+}
+
+.chart-svg .axis {
+  stroke: #c2c2c2;
+  stroke-width: 1;
+}
+
+.chart-svg .tick {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-svg .end-label {
+  fill: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chart-svg .crosshair {
+  stroke: #c2c2c2;
+  stroke-width: 1;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 8px;
+  pointer-events: none;
+  background: var(--surface-1);
+  border: 1px solid #e4e7eb;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+
+.bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bar-fill {
+  display: block;
+  height: 14px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--series-1);
+}
+
+.bar-fill.bar-hover {
+  filter: brightness(0.85);
+}
+
+.bar-value {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

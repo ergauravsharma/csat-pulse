@@ -77,6 +77,8 @@ export const surveyResponses = pgTable(
     index("survey_responses_responded_at_idx").on(t.respondedAt),
     index("survey_responses_site_time_idx").on(t.siteCode, t.respondedAt),
     index("survey_responses_agent_idx").on(t.agentId),
+    // M5: manager dashboards filter by manager over time
+    index("survey_responses_manager_time_idx").on(t.managerId, t.respondedAt),
   ],
 );
 

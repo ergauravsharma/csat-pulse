@@ -14,6 +14,12 @@ import {
   DsatCountsSchema,
   DsatDetailSchema,
   DsatListResponseSchema,
+  BreakdownSchema,
+  DriversSchema,
+  ReportMetaSchema,
+  SummarySchema,
+  TrendSchema,
+  WorkflowStatsSchema,
   HealthResponseSchema,
   IngestionRunSchema,
   IngestionStatusSchema,
@@ -24,6 +30,15 @@ import {
   type DsatDetail,
   type DsatListResponse,
   type DsatTab,
+  type Breakdown,
+  type BreakdownDimension,
+  type Drivers,
+  type ReportFilters,
+  type ReportGrain,
+  type ReportMeta,
+  type Summary,
+  type Trend,
+  type WorkflowStats,
   type ReviewDsat,
   type SaveDsat,
   type HealthResponse,
@@ -180,4 +195,42 @@ export async function updateCategory(
   body: Partial<Pick<DsatCategory, "labelEn" | "labelJa" | "active" | "sortOrder">>,
 ): Promise<DsatCategory> {
   return DsatCategorySchema.parse(await call(`/api/dsat-categories/${id}`, { method: "PATCH", body: JSON.stringify(body) }));
+}
+
+// --- Reports (M5) -------------------------------------------------------------------
+
+/** ?from=...&to=...&product=... (empty values left out) */
+function reportQuery(filters: ReportFilters, extra: Record<string, string> = {}): string {
+  const q = new URLSearchParams(extra);
+  for (const [k, v] of Object.entries(filters)) if (v) q.set(k, String(v));
+  return q.toString();
+}
+
+export async function fetchReportMeta(signal?: AbortSignal): Promise<ReportMeta> {
+  return ReportMetaSchema.parse(await call("/api/reports/meta", { signal }));
+}
+
+export async function fetchSummary(f: ReportFilters, signal?: AbortSignal): Promise<Summary> {
+  return SummarySchema.parse(await call(`/api/reports/summary?${reportQuery(f)}`, { signal }));
+}
+
+export async function fetchTrend(f: ReportFilters, grain: ReportGrain, signal?: AbortSignal): Promise<Trend> {
+  return TrendSchema.parse(await call(`/api/reports/trend?${reportQuery(f, { grain })}`, { signal }));
+}
+
+export async function fetchBreakdown(f: ReportFilters, by: BreakdownDimension, signal?: AbortSignal): Promise<Breakdown> {
+  return BreakdownSchema.parse(await call(`/api/reports/breakdown?${reportQuery(f, { by })}`, { signal }));
+}
+
+export async function fetchDrivers(f: ReportFilters, signal?: AbortSignal): Promise<Drivers> {
+  return DriversSchema.parse(await call(`/api/reports/drivers?${reportQuery(f)}`, { signal }));
+}
+
+export async function fetchWorkflow(f: ReportFilters, signal?: AbortSignal): Promise<WorkflowStats> {
+  return WorkflowStatsSchema.parse(await call(`/api/reports/workflow?${reportQuery(f)}`, { signal }));
+}
+
+/** A link the browser downloads (the session cookie goes with it automatically) */
+export function exportUrl(type: "responses" | "dsats", f: ReportFilters): string {
+  return `/api/reports/export.csv?${reportQuery(f, { type })}`;
 }

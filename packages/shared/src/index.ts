@@ -19,6 +19,10 @@ export * from "./ingestion.js";
 export * from "./roles.js";
 export * from "./auth.js";
 export * from "./dsats.js";
+// Reports, fiscal calendar and CSV (M5)
+export * from "./reports.js";
+export * from "./fiscal.js";
+export * from "./csv.js";
 
 // ---------------------------------------------------------------------------
 // Health check (M0): proves web -> API wiring works end to end

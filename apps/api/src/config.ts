@@ -38,6 +38,10 @@ const EnvSchema = z
     // The very first poll reads this far back
     INGEST_INITIAL_LOOKBACK_DAYS: z.coerce.number().positive().default(200),
 
+    // --- Reports (M5) ---
+    // Month the fiscal year starts: 1 = January ... 12 = December. Default April (FY27 = Apr 2026 - Mar 2027)
+    FISCAL_YEAR_START_MONTH: z.coerce.number().int().min(1).max(12).default(4),
+
     // --- Logins (M3) ---
     SESSION_DAYS: z.coerce.number().positive().default(7), // how long a login lasts
     // Demo logins for every role (see auth/demo-users.ts). Default: on, except in production
