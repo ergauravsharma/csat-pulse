@@ -8,6 +8,7 @@ import { createApp } from "./app.js";
 import { DemoUsers } from "./auth/demo-users.js";
 import { deleteExpiredSessions } from "./auth/sessions.js";
 import { openDatabase } from "./db/client.js";
+import { ensureDefaultCategories } from "./dsats/categories.js";
 import { startScheduler } from "./ingestion/scheduler.js";
 import { IngestionService } from "./ingestion/service.js";
 import { VendorClient } from "./ingestion/vendor-client.js";
@@ -21,6 +22,10 @@ const database = await openDatabase({
   migrationsDir: config.MIGRATIONS_DIR,
 });
 console.log(`Database: ${database.kind === "pglite" ? `PGlite at ${config.PGLITE_DIR}` : "Postgres (DATABASE_URL)"}`);
+
+// The DSAT category tree (7 drivers > reasons > sub-reasons), the first time only
+const seeded = await ensureDefaultCategories(database.db);
+if (seeded) console.log(`DSAT categories: created the default tree (${seeded} categories)`);
 
 // Demo logins for every role (on by default outside production)
 const demoUsers = config.DEMO_USERS ? new DemoUsers(database.db, config.DEMO_PASSWORD) : null;

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { DsatListResponse } from "@csat-pulse/shared";
 import { fetchDsats } from "./api";
 import { timeAgo } from "./IngestionCard";
+import { Link, navigate } from "./router";
 
 export function DsatsCard({ showSite }: { showSite: boolean }) {
   const [data, setData] = useState<DsatListResponse | null>(null);
@@ -31,13 +32,16 @@ export function DsatsCard({ showSite }: { showSite: boolean }) {
 
   return (
     <section className="card">
-      <h2>Open DSATs{data ? ` · ${data.total.toLocaleString()} in your scope` : ""}</h2>
+      <div className="card-head">
+        <h2>Open DSATs{data ? ` · ${data.total.toLocaleString()} in your scope` : ""}</h2>
+        <Link to="/dsats">Open the queue →</Link>
+      </div>
       {error && <p className="badge badge-down">Couldn't load DSATs: {error}</p>}
       {!data && !error && <p className="badge">Loading…</p>}
       {data && data.items.length === 0 && <p className="muted">No open DSATs. Nice.</p>}
       {data && data.items.length > 0 && (
         <div className="table-wrap">
-          <table className="dsat-table">
+          <table className="dsat-table clickable">
             <thead>
               <tr>
                 <th>When</th>
@@ -51,7 +55,7 @@ export function DsatsCard({ showSite }: { showSite: boolean }) {
             </thead>
             <tbody>
               {data.items.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} onClick={() => navigate(`/dsats/${d.id}`)}>
                   <td className="nowrap" title={new Date(d.respondedAt).toLocaleString()}>
                     {timeAgo(d.respondedAt)}
                   </td>

@@ -1,19 +1,24 @@
 /**
  * The app shell: login page when signed out; when signed in, a header
- * saying who you are and what you can see, then the cards.
+ * (who you are, what you see, navigation, EN/日本語) and the current page.
  *
- *   M0  System status (API + database health)
- *   M2  Data ingestion (admins also get "Run now")
- *   M3  Open DSATs, scoped to your site or team
- * Real pages (DSAT queue, dashboards) arrive in M4 and M5.
+ *   #/                    Home: status, newest open DSATs, ingestion
+ *   #/dsats               DSAT queue (M4)
+ *   #/dsats/:id           One DSAT: analysis, QA review, timeline (M4)
+ *   #/admin/categories    Category tree (admins, M4)
  */
 import { useEffect, useState } from "react";
 import { ROLE_LABELS, type HealthResponse, type MeResponse } from "@csat-pulse/shared";
 import { fetchHealth } from "./api";
 import { AuthProvider, useAuth } from "./auth";
+import { CategoriesPage } from "./CategoriesPage";
+import { DsatPage } from "./DsatPage";
 import { DsatsCard } from "./DsatsCard";
 import { IngestionCard } from "./IngestionCard";
+import { LangProvider, LangToggle } from "./lang";
 import { LoginPage } from "./LoginPage";
+import { QueuePage } from "./QueuePage";
+import { Link, useRoute } from "./router";
 
 export function App() {
   return (
@@ -28,46 +33,83 @@ function Screen() {
   const { state } = useAuth();
   if (state.status === "loading") return <main className="shell"><p className="badge">Loading…</p></main>;
   if (state.status === "signed-out") return <LoginPage />;
-  return <Home me={state.me} />;
+  return (
+    // Tokyo starts in Japanese (category labels); anyone can switch
+    <LangProvider defaultLang={state.me.user.siteCode === "TYO" ? "ja" : "en"}>
+      <SignedIn me={state.me} />
+    </LangProvider>
+  );
 }
 
-function Home({ me }: { me: MeResponse }) {
+function SignedIn({ me }: { me: MeResponse }) {
   const { signOut } = useAuth();
+  const route = useRoute();
   const isAdmin = me.user.role === "admin";
+
+  let page;
+  switch (route.page) {
+    case "home":
+      page = <Home isAdmin={isAdmin} />;
+      break;
+    case "queue":
+      page = <QueuePage me={me} />;
+      break;
+    case "dsat":
+      page = <DsatPage id={route.id} />;
+      break;
+    case "categories":
+      page = isAdmin ? <CategoriesPage /> : <p className="badge badge-down">Only admins can edit categories.</p>;
+      break;
+    default:
+      page = <p className="badge badge-down">Page not found.</p>;
+  }
 
   return (
     <main className="shell">
       <header className="topbar">
         <div>
           <h1>CSAT Pulse</h1>
-          <p className="tagline">Survey ingestion, DSAT routing and coaching, dashboards, AI insights.</p>
+          <nav className="nav">
+            <Link to="/" className={route.page === "home" ? "on" : ""}>Home</Link>
+            <Link to="/dsats" className={route.page === "queue" || route.page === "dsat" ? "on" : ""}>DSAT queue</Link>
+            {isAdmin && (
+              <Link to="/admin/categories" className={route.page === "categories" ? "on" : ""}>Categories</Link>
+            )}
+          </nav>
         </div>
         <div className="whoami">
           <div className="whoami-name">{me.user.name}</div>
           <div className="muted">
             {ROLE_LABELS[me.user.role]} · {me.scopeLabel}
           </div>
+          <LangToggle />
           <button type="button" className="link-button" onClick={signOut}>
             Sign out
           </button>
         </div>
       </header>
+      {page}
+    </main>
+  );
+}
 
+function Home({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <>
       <SystemStatus />
       {/* Admins see every site, so the DSAT table gets a Site column */}
       <DsatsCard showSite={isAdmin} />
       <IngestionCard canRun={isAdmin} />
-
       <section className="card">
         <h2>Coming next</h2>
         <ol>
-          <li>M4: DSAT workflow (root cause, coaching notes, QA review)</li>
-          <li>M5: dashboards + reports</li>
+          <li>M5: dashboards + fiscal reports + exports</li>
           <li>M6: agent emails + fix library</li>
           <li>M7: AI category suggestions + weekly themes</li>
+          <li>M8: deploy + live demo</li>
         </ol>
       </section>
-    </main>
+    </>
   );
 }
 
