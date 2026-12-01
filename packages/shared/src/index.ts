@@ -15,19 +15,10 @@ export * from "./vendor.js";
 // Ingestion job status and run history (M2)
 export * from "./ingestion.js";
 
-// ---------------------------------------------------------------------------
-// Roles
-// ---------------------------------------------------------------------------
-
-/**
- * Who can do what. v2 had 10 roles, mostly one per partner site
- * (e.g. a separate QA role per site). v3 keeps the job-based roles and
- * moves "which site" into the user's site_id, so adding a site is a
- * data change, not a code change.
- */
-export const ROLES = ["admin", "site_admin", "manager", "qa", "viewer"] as const;
-export const RoleSchema = z.enum(ROLES);
-export type Role = z.infer<typeof RoleSchema>;
+// Roles, logins, and DSAT lists (M3)
+export * from "./roles.js";
+export * from "./auth.js";
+export * from "./dsats.js";
 
 // ---------------------------------------------------------------------------
 // Health check (M0): proves web -> API wiring works end to end

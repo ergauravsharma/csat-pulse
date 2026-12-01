@@ -128,3 +128,45 @@ export const ingestionRuns = pgTable(
   },
   (t) => [index("ingestion_runs_kind_status_idx").on(t.kind, t.status, t.startedAt)],
 );
+
+// ---------------------------------------------------------------------------
+// Users and sessions (M3)
+// ---------------------------------------------------------------------------
+
+export const users = pgTable(
+  "users",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    email: text("email").notNull().unique(), // stored lower-case, so login ignores capitals
+    name: text("name").notNull(),
+    // "scrypt$N$r$p$salt$hash": never the password itself (see auth/passwords.ts)
+    passwordHash: text("password_hash").notNull(),
+    role: text("role").notNull(), // see ROLES in @csat-pulse/shared
+    siteCode: text("site_code").references(() => sites.code), // null = admin (all sites)
+    managerId: text("manager_id").references(() => managers.id), // set for managers: their team
+    active: boolean("active").notNull().default(true), // false = can't log in, sessions stop working
+    isDemo: boolean("is_demo").notNull().default(false), // created by the demo seeder
+    createdAt: time("created_at").notNull().defaultNow(),
+    lastLoginAt: time("last_login_at"),
+  },
+  (t) => [index("users_site_idx").on(t.siteCode)],
+);
+
+/**
+ * One row per logged-in browser. The cookie holds a random token; we store
+ * only its SHA-256 hash, so a leaked database can't be used to log in.
+ * Deleting the row logs that browser out immediately.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(), // sha256(token), hex
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: time("created_at").notNull().defaultNow(),
+    expiresAt: time("expires_at").notNull(),
+    lastSeenAt: time("last_seen_at").notNull().defaultNow(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expires_idx").on(t.expiresAt)],
+);

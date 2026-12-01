@@ -50,9 +50,17 @@ describe("unknown routes and config", () => {
     expect(loadConfig({ DATABASE_URL: "" }).DATABASE_URL).toBeUndefined();
   });
 
-  it("refuses the dev admin token and vendor key in production", () => {
-    expect(() => loadConfig({ NODE_ENV: "production", VENDOR_API_KEY: "a-real-vendor-key" })).toThrow(/INGEST_ADMIN_TOKEN/);
-    expect(() => loadConfig({ NODE_ENV: "production", INGEST_ADMIN_TOKEN: "a-real-admin-token" })).toThrow(/VENDOR_API_KEY/);
+  it("refuses the dev vendor key in production", () => {
+    expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(/VENDOR_API_KEY/);
+  });
+
+  it("turns demo logins and secure cookies on/off by environment", () => {
+    expect(loadConfig({}).DEMO_USERS).toBe(true);
+    expect(loadConfig({}).secureCookies).toBe(false);
+    const prod = loadConfig({ NODE_ENV: "production", VENDOR_API_KEY: "a-real-vendor-key" });
+    expect(prod.DEMO_USERS).toBe(false); // must be switched on explicitly for a public demo
+    expect(prod.secureCookies).toBe(true); // HTTPS-only cookies
+    expect(loadConfig({ NODE_ENV: "production", VENDOR_API_KEY: "a-real-vendor-key", DEMO_USERS: "true" }).DEMO_USERS).toBe(true);
   });
 
   it("reads INGEST_ENABLED=false as off", () => {

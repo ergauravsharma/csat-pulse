@@ -14,7 +14,7 @@
  * is marked failed when the API starts again.
  */
 import type { IngestionRun, IngestionStatus } from "@csat-pulse/shared";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { dsats, ingestionRuns, surveyResponses } from "../db/schema.js";
 import { parseSurveyCsv, type CsvRowError } from "./csv.js";
@@ -33,6 +33,8 @@ export class AlreadyRunningError extends Error {
 }
 
 export interface IngestionOptions {
+  /** Called after every roster sync, e.g. to create demo logins for new managers (M3) */
+  onRosterSynced?: () => Promise<unknown>;
   overlapMinutes: number;
   initialLookbackDays: number;
   /** Rows per vendor page (max 500) */
@@ -123,6 +125,7 @@ export class IngestionService {
     try {
       const roster = await client.getRoster();
       await saveRoster(this.db, roster);
+      await this.options.onRosterSynced?.();
       const agents = lookupFromRoster(roster);
 
       let cursor: string | null = null;
@@ -218,11 +221,26 @@ export class IngestionService {
     return rows.map(toApiRun);
   }
 
-  async status(): Promise<IngestionStatus> {
+  /**
+   * Status for the web card. `inScope` limits the TOTALS to what the user may
+   * see (M3), e.g. a Manila manager's counts are only their team's cases.
+   * The run information itself is about the whole job.
+   */
+  async status(inScope?: SQL): Promise<IngestionStatus> {
+    // Count DSATs through their survey row, so the scope condition applies
+    const countDsats = async (extra?: SQL) => {
+      const [row] = await this.db
+        .select({ n: count() })
+        .from(dsats)
+        .innerJoin(surveyResponses, eq(dsats.caseId, surveyResponses.caseId))
+        .where(and(inScope, extra));
+      return row?.n ?? 0;
+    };
+
     const [responses, dsatCount, openDsats, [lastRun], lastPoll] = await Promise.all([
-      this.db.$count(surveyResponses),
-      this.db.$count(dsats),
-      this.db.$count(dsats, eq(dsats.status, "open")),
+      this.db.$count(surveyResponses, inScope),
+      countDsats(),
+      countDsats(eq(dsats.status, "open")),
       this.db.select().from(ingestionRuns).orderBy(desc(ingestionRuns.id)).limit(1),
       this.lastSuccessfulPoll(),
     ]);
