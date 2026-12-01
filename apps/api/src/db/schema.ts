@@ -6,7 +6,7 @@
  * Column names are written out in snake_case so the SQL is easy to read
  * in any database tool; the TypeScript names are camelCase.
  */
-import { boolean, index, integer, pgTable, smallint, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, smallint, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** timestamptz = timestamp WITH time zone: always stored in UTC, no ambiguity */
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -81,7 +81,35 @@ export const surveyResponses = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// DSATs: one per dissatisfied case, routed to the agent's manager (M4 works these)
+// DSAT categories (M4): a 3-level tree, English + Japanese labels
+//   level 1 = driver (the 7 DSAT_DRIVERS, fixed codes)
+//   level 2 = reason       e.g. Billing > Charged twice
+//   level 3 = sub-reason   (optional)
+// v2 had the same 3 levels with EN + JA lists; here admins edit them in the app.
+// Categories are switched off, never deleted, so old DSATs keep their labels.
+// ---------------------------------------------------------------------------
+
+export const dsatCategories = pgTable(
+  "dsat_categories",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    // AnyPgColumn: a table pointing at itself needs this hint for TypeScript
+    parentId: integer("parent_id").references((): AnyPgColumn => dsatCategories.id),
+    level: smallint("level").notNull(), // 1, 2 or 3
+    code: text("code").notNull(), // stable id for code and reports, e.g. "double_charge"
+    labelEn: text("label_en").notNull(),
+    labelJa: text("label_ja").notNull(),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  // Codes only need to be unique among siblings ("other" can exist under several parents)
+  (t) => [unique("dsat_categories_parent_code_uq").on(t.parentId, t.code).nullsNotDistinct()],
+);
+
+// ---------------------------------------------------------------------------
+// DSATs: one per dissatisfied case, routed to the agent's manager.
+// M4 adds the workflow:  open -> in_review -> actioned -> QA approved
+//                                    ^-------- QA returned --'
 // ---------------------------------------------------------------------------
 
 export const dsats = pgTable(
@@ -94,10 +122,55 @@ export const dsats = pgTable(
       .references(() => surveyResponses.caseId),
     status: text("status").notNull().default("open"), // see DSAT_STATUSES in @csat-pulse/shared
     assignedManagerId: text("assigned_manager_id"),
+
+    // --- What the manager found (M4) ---
+    categoryId: integer("category_id").references(() => dsatCategories.id), // deepest category picked
+    driver: text("driver"), // level-1 code of that category, kept here for fast reports (M5) and the AI eval (M7)
+    controllable: boolean("controllable"), // could the agent have prevented it?
+    rootCause: text("root_cause"),
+    coachingNote: text("coaching_note"),
+    actionedById: integer("actioned_by_id").references(() => users.id),
+    actionedAt: time("actioned_at"),
+
+    // --- QA review (M4) ---
+    qaStatus: text("qa_status"), // null until actioned, then pending | approved | returned
+    qaById: integer("qa_by_id").references(() => users.id),
+    qaAt: time("qa_at"),
+    qaNote: text("qa_note"),
+
+    // Optimistic locking: every change adds 1. A save must send the version it
+    // started from; if someone else saved in between, it's refused (409)
+    // instead of silently overwriting their work.
+    version: integer("version").notNull().default(1),
+
     createdAt: time("created_at").notNull().defaultNow(),
     updatedAt: time("updated_at").notNull().defaultNow(),
   },
-  (t) => [index("dsats_status_idx").on(t.status), index("dsats_manager_idx").on(t.assignedManagerId)],
+  (t) => [
+    index("dsats_status_idx").on(t.status),
+    index("dsats_manager_idx").on(t.assignedManagerId),
+    index("dsats_qa_idx").on(t.qaStatus),
+  ],
+);
+
+/**
+ * Audit trail: one row per thing that happened to a DSAT (started, saved,
+ * actioned, approved, returned...). Never updated or deleted, so "who
+ * changed this and when?" always has an answer.
+ */
+export const dsatEvents = pgTable(
+  "dsat_events",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    dsatId: integer("dsat_id")
+      .notNull()
+      .references(() => dsats.id),
+    userId: integer("user_id").references(() => users.id), // null = the system (ingestion)
+    action: text("action").notNull(),
+    note: text("note"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("dsat_events_dsat_idx").on(t.dsatId, t.createdAt)],
 );
 
 // ---------------------------------------------------------------------------

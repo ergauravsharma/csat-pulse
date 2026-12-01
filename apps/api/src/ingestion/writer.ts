@@ -10,7 +10,7 @@
 import type { VendorRoster } from "@csat-pulse/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { agents, dsats, managers, sites, surveyResponses } from "../db/schema.js";
+import { agents, dsatEvents, dsats, managers, sites, surveyResponses } from "../db/schema.js";
 import { latestPerCase, type AgentLookup, type ResponseRow } from "./mapping.js";
 
 export interface SaveResult {
@@ -132,11 +132,23 @@ export async function saveResponses(db: Db, rows: ResponseRow[]): Promise<SaveRe
         .values(dsatCases.map((r) => ({ caseId: r.caseId, assignedManagerId: r.managerId })))
         .onConflictDoUpdate({
           target: dsats.caseId,
-          set: { status: sql`'open'`, updatedAt: sql`now()` },
+          set: { status: sql`'open'`, updatedAt: sql`now()`, version: sql`${dsats.version} + 1` },
           setWhere: sql`${dsats.status} = 'withdrawn'`,
         })
-        .returning({ id: dsats.id });
+        .returning({ id: dsats.id, inserted: sql<boolean>`(xmax = 0)` });
       newDsats = created.length;
+
+      // Audit trail (M4): the system created or re-opened these DSATs
+      if (created.length) {
+        await tx.insert(dsatEvents).values(
+          created.map((d) => ({
+            dsatId: d.id,
+            userId: null,
+            action: d.inserted ? "created" : "reopened",
+            note: d.inserted ? "Customer gave CSAT 1-2" : "Customer re-submitted another low score",
+          })),
+        );
+      }
     }
 
     // Cases that were DSATs but got a good resubmission -> withdraw the open DSAT
@@ -145,10 +157,15 @@ export async function saveResponses(db: Db, rows: ResponseRow[]): Promise<SaveRe
     if (nowFine.length) {
       const withdrawn = await tx
         .update(dsats)
-        .set({ status: "withdrawn", updatedAt: new Date() })
+        .set({ status: "withdrawn", updatedAt: new Date(), version: sql`${dsats.version} + 1` })
         .where(and(inArray(dsats.caseId, nowFine), eq(dsats.status, "open")))
         .returning({ id: dsats.id });
       withdrawnDsats = withdrawn.length;
+      if (withdrawn.length) {
+        await tx.insert(dsatEvents).values(
+          withdrawn.map((d) => ({ dsatId: d.id, userId: null, action: "withdrawn", note: "Customer re-submitted with a good score" })),
+        );
+      }
     }
 
     return {

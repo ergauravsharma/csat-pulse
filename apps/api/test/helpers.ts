@@ -21,6 +21,7 @@ import { LoginRateLimiter } from "../src/auth/rate-limit.js";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db/client.js";
+import { ensureDefaultCategories } from "../src/dsats/categories.js";
 import { IngestionService } from "../src/ingestion/service.js";
 import { VendorClient } from "../src/ingestion/vendor-client.js";
 
@@ -73,6 +74,8 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
 
   // 3. The ingestion service. Retries wait 0 ms so tests stay fast
   let apiKey = options.apiSendsKey ?? VENDOR_KEY;
+  await ensureDefaultCategories(database.db);
+
   // 4. Demo logins (admin now; site + manager logins after the first roster sync)
   const demoUsers = new DemoUsers(database.db, DEMO_PASSWORD);
   await demoUsers.ensure();

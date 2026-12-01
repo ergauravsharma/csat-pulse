@@ -9,13 +9,23 @@
  */
 import {
   DemoAccountsSchema,
+  DsatCategoryListSchema,
+  DsatCategorySchema,
+  DsatCountsSchema,
+  DsatDetailSchema,
   DsatListResponseSchema,
   HealthResponseSchema,
   IngestionRunSchema,
   IngestionStatusSchema,
   MeResponseSchema,
   type DemoAccounts,
+  type DsatCategory,
+  type DsatCounts,
+  type DsatDetail,
   type DsatListResponse,
+  type DsatTab,
+  type ReviewDsat,
+  type SaveDsat,
   type HealthResponse,
   type IngestionRun,
   type IngestionStatus,
@@ -23,11 +33,15 @@ import {
 } from "@csat-pulse/shared";
 import { z } from "zod";
 
-/** An error that remembers the HTTP status, so callers can react to 401 (signed out) */
+/**
+ * An error that remembers the HTTP status (so callers can react to 401 or
+ * 409) and any list of details the API sent (e.g. what's missing before submit).
+ */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly details: string[] = [],
   ) {
     super(message);
   }
@@ -51,7 +65,8 @@ async function call(path: string, init: RequestInit = {}): Promise<unknown> {
   if (!res.ok) {
     // /auth/me and /auth/login answering 401 is normal ("not signed in" / "wrong password")
     if (res.status === 401 && !path.startsWith("/api/auth/")) signedOutListeners.forEach((l) => l());
-    throw new ApiError((body as { error?: string }).error ?? `API answered ${res.status}`, res.status);
+    const { error, details } = body as { error?: string; details?: string[] };
+    throw new ApiError(error ?? `API answered ${res.status}`, res.status, details ?? []);
   }
   return body;
 }
@@ -110,11 +125,59 @@ export async function fetchDemoAccounts(): Promise<DemoAccounts | null> {
   }
 }
 
-// --- DSATs --------------------------------------------------------------------
+// --- DSATs ---------------------------------------------------------------------
 
-export async function fetchDsats(params: { status?: string; limit?: number }, signal?: AbortSignal): Promise<DsatListResponse> {
+export interface DsatListParams {
+  tab?: DsatTab;
+  status?: string;
+  driver?: string;
+  sort?: "newest" | "oldest";
+  limit?: number;
+  cursor?: string | null;
+}
+
+export async function fetchDsats(params: DsatListParams, signal?: AbortSignal): Promise<DsatListResponse> {
   const query = new URLSearchParams();
-  if (params.status) query.set("status", params.status);
-  query.set("limit", String(params.limit ?? 10));
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
+  }
+  if (!query.has("limit")) query.set("limit", "10");
   return DsatListResponseSchema.parse(await call(`/api/dsats?${query}`, { signal }));
+}
+
+export async function fetchDsatCounts(signal?: AbortSignal): Promise<DsatCounts> {
+  return DsatCountsSchema.parse(await call("/api/dsats/counts", { signal }));
+}
+
+export async function fetchDsat(id: number, signal?: AbortSignal): Promise<DsatDetail> {
+  return DsatDetailSchema.parse(await call(`/api/dsats/${id}`, { signal }));
+}
+
+export async function saveDsat(id: number, body: SaveDsat): Promise<DsatDetail> {
+  return DsatDetailSchema.parse(await call(`/api/dsats/${id}`, { method: "PATCH", body: JSON.stringify(body) }));
+}
+
+export async function submitDsat(id: number, version: number): Promise<DsatDetail> {
+  return DsatDetailSchema.parse(await call(`/api/dsats/${id}/action`, { method: "POST", body: JSON.stringify({ version }) }));
+}
+
+export async function reviewDsat(id: number, body: ReviewDsat): Promise<DsatDetail> {
+  return DsatDetailSchema.parse(await call(`/api/dsats/${id}/review`, { method: "POST", body: JSON.stringify(body) }));
+}
+
+// --- Categories -----------------------------------------------------------------
+
+export async function fetchCategories(all = false): Promise<DsatCategory[]> {
+  return DsatCategoryListSchema.parse(await call(`/api/dsat-categories${all ? "?all=true" : ""}`)).categories;
+}
+
+export async function createCategory(body: { parentId: number; labelEn: string; labelJa: string }): Promise<DsatCategory> {
+  return DsatCategorySchema.parse(await call("/api/dsat-categories", { method: "POST", body: JSON.stringify(body) }));
+}
+
+export async function updateCategory(
+  id: number,
+  body: Partial<Pick<DsatCategory, "labelEn" | "labelJa" | "active" | "sortOrder">>,
+): Promise<DsatCategory> {
+  return DsatCategorySchema.parse(await call(`/api/dsat-categories/${id}`, { method: "PATCH", body: JSON.stringify(body) }));
 }
