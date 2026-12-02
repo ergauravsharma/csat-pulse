@@ -20,7 +20,10 @@ export interface PartScore {
   total: number;
   correct: number;
   noAnswer: number;
+  /** correct / total: what a user experiences (no answer counts as wrong) */
   accuracy: number;
+  /** correct / answered: how good the answers it DID give were */
+  answeredAccuracy: number | null;
 }
 
 export interface EvalReport {
@@ -35,7 +38,8 @@ export function score(source: string, items: GoldenItem[], predictions: Predicti
   const scorePart = (list: GoldenItem[]): PartScore => {
     const correct = list.filter((i) => predictions.get(i.id) === i.trueDriver).length;
     const noAnswer = list.filter((i) => !predictions.get(i.id)).length;
-    return { total: list.length, correct, noAnswer, accuracy: list.length ? round(correct / list.length) : 0 };
+    const answered = list.length - noAnswer;
+    return { total: list.length, correct, noAnswer, accuracy: list.length ? round(correct / list.length) : 0, answeredAccuracy: answered ? round(correct / answered) : null };
   };
   return {
     source,
@@ -66,11 +70,13 @@ export function defaultCategoryList(): DsatCategory[] {
 }
 
 /**
- * Ask the model, in batches (fewer calls = less quota). Exactly the same prompt
- * and checks as the app uses (suggest.ts), so the score is the app's score.
+ * Ask the model, in batches (fewer calls = less quota). Exactly the same prompt,
+ * checks and batch size (20) as the app uses (suggest.ts), so the score and
+ * the speed are the app's. A failed batch is NOT retried here: it's reported,
+ * and its comments count as "no answer".
  * Returns the predictions plus what each call cost.
  */
-export async function predictWithModel(client: LlmClient, items: GoldenItem[], batchSize = 28) {
+export async function predictWithModel(client: LlmClient, items: GoldenItem[], batchSize = 20) {
   const categories = defaultCategoryList();
   const driverOf = new Map<string, DsatDriver>();
   for (const c of categories) {

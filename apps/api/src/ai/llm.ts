@@ -10,7 +10,7 @@
  *     SDK retries off and retry ourselves, once, only for 503 / timeouts
  *     (ai/service.ts).
  */
-import { GoogleGenAI, type HttpOptions } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, type HttpOptions } from "@google/genai";
 
 export interface JsonRequest {
   /** Rules for the model: what it is, what to ignore, what to return */
@@ -50,18 +50,34 @@ export function classifyError(err: unknown): LlmError {
   const e = err as { status?: number; name?: string; message?: string };
   const message = (e?.message ?? String(err)).slice(0, 300);
   if (e?.status === 429) return new LlmError(`Quota or rate limit reached (429): ${message}`, "quota");
-  if (e?.status === 503 || e?.status === 500 || e?.status === 502 || e?.status === 504) return new LlmError(`Model busy (${e.status}): ${message}`, "busy");
+  // 504 DEADLINE_EXCEEDED is OUR time limit: the SDK sends the timeout to Google
+  // (X-Server-Timeout header) and Google stops at it. So it's a timeout, not "busy".
+  if (e?.status === 504) return new LlmError(`Timed out (504: our time limit, enforced by Google): ${message}`, "timeout");
+  if (e?.status === 503 || e?.status === 500 || e?.status === 502) return new LlmError(`Model busy (${e.status}): ${message}`, "busy");
   if (e?.name === "AbortError" || e?.name === "TimeoutError" || /timed? ?out|aborted/i.test(message)) return new LlmError(`Timed out: ${message}`, "timeout");
   return new LlmError(message, "error");
 }
+
+/** How much the model "thinks" before answering. More = slower; classification rarely needs much */
+export const THINKING_LEVELS = ["minimal", "low", "medium", "high"] as const;
+export type ThinkingSetting = (typeof THINKING_LEVELS)[number];
 
 export interface GeminiOptions {
   apiKey: string;
   model: string;
   timeoutMs: number;
+  /** Unset = the model's own default. Not every model accepts every level */
+  thinking?: ThinkingSetting;
   /** Tests pass a fake fetch to simulate Google's answers, with no network */
   fetch?: HttpOptions["fetch"];
 }
+
+const THINKING: Record<ThinkingSetting, ThinkingLevel> = {
+  minimal: ThinkingLevel.MINIMAL,
+  low: ThinkingLevel.LOW,
+  medium: ThinkingLevel.MEDIUM,
+  high: ThinkingLevel.HIGH,
+};
 
 export class GeminiClient implements LlmClient {
   readonly model: string;
@@ -89,6 +105,8 @@ export class GeminiClient implements LlmClient {
           temperature: 0, // as repeatable as the model allows
           responseMimeType: "application/json",
           responseJsonSchema: request.jsonSchema, // the model can only answer in this shape
+          // Thinking makes answers slower; measured with `npm run eval:ai -- --thinking=low`
+          ...(this.options.thinking ? { thinkingConfig: { thinkingLevel: THINKING[this.options.thinking] } } : {}),
         },
       });
       const text = response.text;

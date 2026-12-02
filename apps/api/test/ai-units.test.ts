@@ -6,9 +6,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { findRegressions, defaultCategoryList, predictWithRules, score } from "../src/ai/eval.js";
+import { findRegressions, defaultCategoryList, predictWithModel, predictWithRules, score } from "../src/ai/eval.js";
 import { buildGoldenSet } from "../src/ai/golden.js";
-import { GeminiClient, LlmError } from "../src/ai/llm.js";
+import { classifyError, GeminiClient, LlmError, type JsonRequest } from "../src/ai/llm.js";
 import { classifyWithRules } from "../src/ai/rules.js";
 import { buildSuggestRequest, redactNames } from "../src/ai/suggest.js";
 import { mondayOf, resolveWeek } from "../src/ai/themes.js";
@@ -136,5 +136,48 @@ describe("GeminiClient", () => {
     const started = Date.now();
     expect((await client.generateJson(request).catch((e) => e)).kind).toBe("timeout");
     expect(Date.now() - started).toBeLessThan(3000);
+  });
+});
+
+describe("speed and incomplete runs (found in a real eval run)", () => {
+  it("504 DEADLINE_EXCEEDED is OUR timeout enforced by Google, not 'busy'", () => {
+    expect(classifyError({ status: 504, message: "Deadline expired before operation could complete." }).kind).toBe("timeout");
+    expect(classifyError({ status: 503, message: "UNAVAILABLE" }).kind).toBe("busy");
+  });
+
+  it("sends the thinking level only when one is set, and our time limit as X-Server-Timeout", async () => {
+    const bodies: { thinking: unknown; serverTimeout: string | null }[] = [];
+    const fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      bodies.push({ thinking: body.generationConfig?.thinkingConfig ?? null, serverTimeout: new Headers(init?.headers).get("X-Server-Timeout") });
+      return googleOk("{}");
+    }) as typeof globalThis.fetch;
+    await new GeminiClient({ apiKey: "k", model: "m", timeoutMs: 45_000, fetch }).generateJson(request);
+    await new GeminiClient({ apiKey: "k", model: "m", timeoutMs: 45_000, fetch, thinking: "low" }).generateJson(request);
+    expect(bodies[0]).toEqual({ thinking: null, serverTimeout: "45" });
+    expect(bodies[1]!.thinking).toEqual({ thinkingLevel: "LOW" });
+  });
+
+  it("a failed batch shows as 'no answer', not as wrong answers; batches match the app's 20", async () => {
+    const items = buildGoldenSet();
+    const truth = new Map(items.map((i) => [i.id, i.trueDriver]));
+    const reasonFor: Record<string, string> = {
+      product_issue: "outage", policy: "refund_denied", wait_time: "long_queue", agent_knowledge: "wrong_answer",
+      agent_soft_skills: "rude", transfer: "multiple_transfers", billing: "double_charge",
+    };
+    let call = 0;
+    const client = {
+      model: "fake",
+      async generateJson(req: JsonRequest) {
+        if (++call === 1) throw new LlmError("Timed out (504)", "timeout");
+        const ids = req.prompt.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l).id as number);
+        return { text: JSON.stringify({ results: ids.map((id) => ({ id, category: reasonFor[truth.get(id)!], confidence: "high", reason: "r" })) }), inputTokens: 1, outputTokens: 1 };
+      },
+    };
+    const { predictions, calls } = await predictWithModel(client, items);
+    expect(calls.map((c) => c.items)).toEqual([20, 20, 16]);
+    expect(calls[0]!.error).toMatch(/504/);
+    const report = score("fake", items, predictions);
+    expect(report.overall).toMatchObject({ noAnswer: 20, correct: 36, answeredAccuracy: 1 });
   });
 });
