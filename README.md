@@ -2,7 +2,7 @@
 
 **CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category, drafts the coaching note and summarises the week's themes.
 
-> **Status:** M4 done (DSAT workflow: managers analyse and submit, QA approves or sends back, every step logged). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
+> **Status:** M5 done (reports: KPIs vs the previous period, trends by week / month / fiscal quarter, DSAT drivers, breakdowns and CSV exports, all limited to what you may see). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
 > All data in this project is **fake**, generated for the demo.
 
 ---
@@ -55,11 +55,11 @@ flowchart LR
 ```
 csat-pulse/
 ├── apps/
-│   ├── api/          Express API: auth/ (sessions, roles, scopes), dsats/ (workflow, categories), db/, ingestion/, routes/
-│   ├── web/          React front end (Vite)
+│   ├── api/          Express API: auth/ (sessions, roles, scopes), dsats/ (workflow, categories), reports/, db/, ingestion/, routes/
+│   ├── web/          React front end (Vite), hand-made SVG charts
 │   └── mock-vendor/  fake third-party survey API (auth, cursor paging, failures, live feed)
 ├── packages/
-│   ├── shared/       types and validation schemas shared by every app
+│   ├── shared/       types and schemas shared by every app, fiscal calendar, CSV
 │   └── fake-data/    seeded generator: org, surveys with realistic patterns, CSV export
 ├── docs/milestones/  what each milestone built and why
 ├── docker-compose.yml   Postgres + Mailpit for local development
@@ -98,7 +98,7 @@ Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm
 - [x] **M2:** ingestion job (poll, upsert, back-fill, CSV upload, run log) ([notes](docs/milestones/M2-ingestion.md))
 - [x] **M3:** login + multi-site role-based access ([notes](docs/milestones/M3-logins-and-access.md))
 - [x] **M4:** DSAT workflow (manager queue, root-cause tagging, coaching, QA review) ([notes](docs/milestones/M4-dsat-workflow.md))
-- [ ] **M5:** dashboards + fiscal reports + exports
+- [x] **M5:** reports, fiscal calendar, CSV exports ([notes](docs/milestones/M5-reports.md))
 - [ ] **M6:** agent emails + searchable fix library
 - [ ] **M7:** AI (category suggestion with accuracy eval, coaching drafts, weekly themes, ask-your-data)
 - [ ] **M8:** deploy, demo logins, screenshots, demo video

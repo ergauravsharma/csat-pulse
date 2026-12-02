@@ -2,21 +2,13 @@
  * Survey responses as a CSV file: the format M2's "upload a CSV" feature
  * accepts (v2 had a CSV upload for when the automatic feed missed data).
  */
-import { VENDOR_CSV_COLUMNS, type VendorSurvey } from "@csat-pulse/shared";
+import { csvEscape, VENDOR_CSV_COLUMNS, type VendorSurvey } from "@csat-pulse/shared";
 
 /** Same columns the API's CSV upload expects (defined once, in @csat-pulse/shared) */
 export const CSV_COLUMNS = VENDOR_CSV_COLUMNS;
 
-/**
- * Make one value safe for CSV. Values containing a comma, a quote or a
- * line break must be wrapped in quotes, with inner quotes doubled:
- *   He said "hi", then left  ->  "He said ""hi"", then left"
- */
-export function csvEscape(value: string | number | boolean | null): string {
-  if (value === null) return "";
-  const text = String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
+// csvEscape lives in @csat-pulse/shared now (the API's exports use it too)
+export { csvEscape } from "@csat-pulse/shared";
 
 export function surveysToCsv(surveys: VendorSurvey[]): string {
   const header = CSV_COLUMNS.join(",");

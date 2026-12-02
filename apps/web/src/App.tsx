@@ -5,6 +5,7 @@
  *   #/                    Home: status, newest open DSATs, ingestion
  *   #/dsats               DSAT queue (M4)
  *   #/dsats/:id           One DSAT: analysis, QA review, timeline (M4)
+ *   #/reports             Reports: KPIs, trends, drivers, breakdowns, CSV (M5)
  *   #/admin/categories    Category tree (admins, M4)
  */
 import { useEffect, useState } from "react";
@@ -18,6 +19,7 @@ import { IngestionCard } from "./IngestionCard";
 import { LangProvider, LangToggle } from "./lang";
 import { LoginPage } from "./LoginPage";
 import { QueuePage } from "./QueuePage";
+import { ReportsPage } from "./ReportsPage";
 import { Link, useRoute } from "./router";
 
 export function App() {
@@ -57,6 +59,9 @@ function SignedIn({ me }: { me: MeResponse }) {
     case "dsat":
       page = <DsatPage id={route.id} />;
       break;
+    case "reports":
+      page = <ReportsPage me={me} />;
+      break;
     case "categories":
       page = isAdmin ? <CategoriesPage /> : <p className="badge badge-down">Only admins can edit categories.</p>;
       break;
@@ -65,13 +70,15 @@ function SignedIn({ me }: { me: MeResponse }) {
   }
 
   return (
-    <main className="shell">
+    // Reports need room for charts and wide tables
+    <main className={route.page === "reports" ? "shell wide" : "shell"}>
       <header className="topbar">
         <div>
           <h1>CSAT Pulse</h1>
           <nav className="nav">
             <Link to="/" className={route.page === "home" ? "on" : ""}>Home</Link>
             <Link to="/dsats" className={route.page === "queue" || route.page === "dsat" ? "on" : ""}>DSAT queue</Link>
+            <Link to="/reports" className={route.page === "reports" ? "on" : ""}>Reports</Link>
             {isAdmin && (
               <Link to="/admin/categories" className={route.page === "categories" ? "on" : ""}>Categories</Link>
             )}
@@ -103,7 +110,6 @@ function Home({ isAdmin }: { isAdmin: boolean }) {
       <section className="card">
         <h2>Coming next</h2>
         <ol>
-          <li>M5: dashboards + fiscal reports + exports</li>
           <li>M6: agent emails + fix library</li>
           <li>M7: AI category suggestions + weekly themes</li>
           <li>M8: deploy + live demo</li>

@@ -1,0 +1,1 @@
+CREATE INDEX "survey_responses_manager_time_idx" ON "survey_responses" USING btree ("manager_id","responded_at");

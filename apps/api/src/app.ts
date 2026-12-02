@@ -21,6 +21,7 @@ import { categoriesRouter } from "./routes/categories.js";
 import { dsatsRouter } from "./routes/dsats.js";
 import { healthRouter } from "./routes/health.js";
 import { ingestionRouter } from "./routes/ingestion.js";
+import { reportsRouter } from "./routes/reports.js";
 
 export interface AppDeps {
   database: Database;
@@ -72,6 +73,7 @@ export function createApp(config: Config, deps: AppDeps) {
   );
   app.use("/api/dsats", dsatsRouter(deps.database.db));
   app.use("/api/dsat-categories", categoriesRouter(deps.database.db));
+  app.use("/api/reports", reportsRouter(deps.database.db, config.FISCAL_YEAR_START_MONTH));
   app.use("/api/ingestion", ingestionRouter(deps.ingestion));
 
   // Unknown /api routes get a JSON 404 instead of Express's HTML page
