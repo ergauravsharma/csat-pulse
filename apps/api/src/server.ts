@@ -68,13 +68,18 @@ console.log(`Emails: ${config.SMTP_URL ? "SMTP" : "console log (no SMTP_URL)"}, 
 const ai = new AiService(
   database.db,
   config.GOOGLE_API_KEY
-    ? new GeminiClient({ apiKey: config.GOOGLE_API_KEY, model: config.GEMINI_MODEL, timeoutMs: config.AI_TIMEOUT_SECONDS * 1000 })
+    ? new GeminiClient({
+        apiKey: config.GOOGLE_API_KEY,
+        model: config.GEMINI_MODEL,
+        timeoutMs: config.AI_TIMEOUT_SECONDS * 1000,
+        thinking: config.AI_THINKING_LEVEL,
+      })
     : null,
   { dailyLimit: config.AI_DAILY_CALL_LIMIT },
 );
 console.log(
   config.GOOGLE_API_KEY
-    ? `AI: ${config.GEMINI_MODEL}, up to ${config.AI_DAILY_CALL_LIMIT} calls a day`
+    ? `AI: ${config.GEMINI_MODEL}${config.AI_THINKING_LEVEL ? ` (thinking: ${config.AI_THINKING_LEVEL})` : ""}, up to ${config.AI_DAILY_CALL_LIMIT} calls a day`
     : "AI: off (no GOOGLE_API_KEY), suggestions and themes use the built-in rules",
 );
 

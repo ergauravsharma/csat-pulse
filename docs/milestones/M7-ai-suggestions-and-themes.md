@@ -47,11 +47,28 @@ So the golden set has **two parts, scored separately**:
 | generated | 35 comments from the generator, 5 per driver, English and Japanese | **100%** |
 | realistic | 21 comments I wrote and labelled by hand, 3 per driver, the way real customers write ("my card got hit two times for the same month", 電話を三回たらい回しにされました) | **0%** (no suggestion at all) |
 
-That gap is the honest case for an LLM: keywords work on predictable text and fail on everything else. Run `npm run eval:ai` with your Gemini key to score Gemini on the same 56 comments (2 API calls). The prompt, name removal and checks are **the same code the app uses**, so the score is the app's score.
+That gap is the honest case for an LLM: keywords work on predictable text and fail on everything else. Run `npm run eval:ai` with your Gemini key to score Gemini on the same 56 comments (3 API calls, in the app's batch size of 20). The prompt, name removal and checks are **the same code the app uses**, so the score is the app's score.
 
 **Regression gate.** `eval/baseline.json` holds the last accepted scores. The script exits with an error if any score drops more than **0.02** below its baseline (a small wobble is allowed; models aren't perfectly repeatable). A CI test does the same for the rules on every push. `npm run eval:ai -- --update-baseline` records new scores after a deliberate change.
 
 **In the app** (Insights page), we also track how often managers **kept** the suggestion once they submit: same driver, and same category (or a sub-reason under it). That's the real-world accuracy the golden set only estimates.
+
+### First real run (2 Dec 2026, `gemini-3.6-flash`)
+
+| | generated | realistic | no answer | right when it answered |
+|---|---|---|---|---|
+| rules | 100% | 0% | 21 | 100% |
+| Gemini | 20% | **100%** | 28 | **100% (28 of 28)** |
+
+What it taught us:
+- **Gemini got every comment it answered right, including all 21 realistic ones** the rules couldn't handle. That's the case for the AI.
+- **But the first of two requests failed** with `504 DEADLINE_EXCEEDED` after 60 s, and the second took 58 s for 28 comments (about 2 s per comment). The 504 wasn't Google being busy: the SDK sends our `timeout` to Google as an `X-Server-Timeout` header, and Google stopped at *our* limit. So the "20% generated" was an incomplete run, not wrong answers.
+- **Fixes:**
+  - 504 is now classified as a timeout, not "busy".
+  - The eval uses the app's batch size (20).
+  - The eval reports "no answer" separately from "wrong", plus accuracy *when it answered* and seconds per comment.
+  - A run with a failed request is marked **INCOMPLETE**, and is never gated or saved as a baseline.
+  - New `AI_THINKING_LEVEL` setting (`minimal` / `low` / `medium` / `high`): thinking is likely most of the 2 s per comment, and classification rarely needs much. Compare first with `npm run eval:ai -w apps/api -- --thinking=low` (accuracy and seconds per comment), and only then set it in `.env`.
 
 ## Calling Gemini safely (`ai/llm.ts`, `ai/service.ts`)
 
@@ -98,7 +115,7 @@ Themes are saved per scope and week (`weekly_themes`): `all`, `site:MNL` or `tea
 | `POST /api/ai/themes` `{week?, siteCode?}` | everyone but viewers | write (or rewrite) it |
 | `GET /api/ai/stats` | everyone (scoped) | kept-suggestion rates; AI usage today; the last 10 calls for admins |
 
-New settings: `GOOGLE_API_KEY` (empty = AI off), `GEMINI_MODEL` (default `gemini-3.6-flash`), `AI_DAILY_CALL_LIMIT` (15), `AI_TIMEOUT_SECONDS` (60). Migration `0005`: `ai_calls`, `ai_suggestions`, `weekly_themes`.
+New settings: `GOOGLE_API_KEY` (empty = AI off), `GEMINI_MODEL` (default `gemini-3.6-flash`), `AI_DAILY_CALL_LIMIT` (15), `AI_TIMEOUT_SECONDS` (60), `AI_THINKING_LEVEL` (empty = the model's default; see below). Migration `0005`: `ai_calls`, `ai_suggestions`, `weekly_themes`.
 
 ## Web
 
@@ -117,7 +134,7 @@ New settings: `GOOGLE_API_KEY` (empty = AI off), `GEMINI_MODEL` (default `gemini
 1. Put it in `.env` as `GOOGLE_API_KEY=...` (`.env` is git-ignored; never commit it). Restart the API: it prints `AI: gemini-3.6-flash, up to 15 calls a day`.
 2. **DSAT queue → Ask AI about the next 20.** Open one: the AI line shows next to the rules line.
 3. **Insights → Write it again**: written by Gemini, with SQL counts.
-4. Score it: `npm run eval:ai -w apps/api` (2 calls). Look at the **realistic** column. If you're happy with it, run again with `-- --update-baseline` and commit `eval/baseline.json`.
+4. Score it: `npm run eval:ai -w apps/api` (3 calls). Look at the **realistic** column. If you're happy with it, run again with `-- --update-baseline` and commit `eval/baseline.json`.
 
 ## Tests: 129 API tests (23 new), on PGlite and Postgres
 
@@ -137,6 +154,7 @@ Plus browser runs with AI off and with a stand-in model.
 - "Numbers come from SQL, words from the model: the model can't invent a count, and themes about drivers with no DSATs are dropped."
 - "Defence in depth on LLM output: JSON schema with an enum, then server-side validation; comments sent as JSON strings; names redacted before leaving our servers."
 - "Cost and reliability controls: batching (20 per call), a database-backed daily budget, explicit timeouts, SDK retries off, one retry only for 503s, never for 429, and every call logged with latency and tokens."
+- "The first real eval run showed 100% accuracy on the comments Gemini answered, but one request hit a 504. I traced it to our own timeout being forwarded to Google, separated 'no answer' from 'wrong' in the report, and made latency a measured metric with a thinking-level experiment instead of guessing."
 
 ## Try it yourself (practice for live coding)
 
