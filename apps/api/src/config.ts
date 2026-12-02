@@ -42,6 +42,14 @@ const EnvSchema = z
     // Month the fiscal year starts: 1 = January ... 12 = December. Default April (FY27 = Apr 2026 - Mar 2027)
     FISCAL_YEAR_START_MONTH: z.coerce.number().int().min(1).max(12).default(4),
 
+    // --- Coaching emails (M6) ---
+    // Empty = no mail server: emails are "sent" to the console and shown on the Emails page.
+    // Local Mailpit (npm run db:up starts it): smtp://localhost:1025, inbox at http://localhost:8025
+    SMTP_URL: optionalString,
+    EMAIL_FROM: z.string().min(3).default("CSAT Pulse <no-reply@csat-pulse.example>"),
+    // How often the sender checks the outbox
+    EMAIL_SEND_EVERY_SECONDS: z.coerce.number().positive().default(10),
+
     // --- Logins (M3) ---
     SESSION_DAYS: z.coerce.number().positive().default(7), // how long a login lasts
     // Demo logins for every role (see auth/demo-users.ts). Default: on, except in production

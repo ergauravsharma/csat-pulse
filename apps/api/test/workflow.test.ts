@@ -91,7 +91,8 @@ describe("the full flow: manager works it, QA approves", () => {
     expect(approved.body.qaBy.name).toBe("Northgate Support QA");
 
     const actions = (approved.body as DsatDetail).events.map((e) => e.action);
-    expect(actions).toEqual(["created", "started", "saved", "actioned", "qa_approved"]);
+    // M6: approving also queues the coaching email, in the same transaction
+    expect(actions).toEqual(["created", "started", "saved", "actioned", "qa_approved", "email_queued"]);
   });
 
   it("QA can send it back with a note; the manager fixes it and re-submits", async () => {

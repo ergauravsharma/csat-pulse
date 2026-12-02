@@ -24,6 +24,13 @@ import {
   IngestionRunSchema,
   IngestionStatusSchema,
   MeResponseSchema,
+  EmailDetailSchema,
+  EmailListResponseSchema,
+  FixListResponseSchema,
+  type EmailDetail,
+  type EmailListResponse,
+  type EmailStatus,
+  type FixListResponse,
   type DemoAccounts,
   type DsatCategory,
   type DsatCounts,
@@ -233,4 +240,41 @@ export async function fetchWorkflow(f: ReportFilters, signal?: AbortSignal): Pro
 /** A link the browser downloads (the session cookie goes with it automatically) */
 export function exportUrl(type: "responses" | "dsats", f: ReportFilters): string {
   return `/api/reports/export.csv?${reportQuery(f, { type })}`;
+}
+
+// --- Fix library + coaching emails (M6) -------------------------------------------
+
+export interface FixParams {
+  q?: string;
+  categoryId?: number;
+  driver?: string;
+  limit?: number;
+  cursor?: string | null;
+}
+
+export async function fetchFixes(params: FixParams, signal?: AbortSignal): Promise<FixListResponse> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") query.set(key, String(value));
+  }
+  return FixListResponseSchema.parse(await call(`/api/fixes?${query}`, { signal }));
+}
+
+export async function fetchEmails(status: EmailStatus | null, cursor?: string | null, signal?: AbortSignal): Promise<EmailListResponse> {
+  const query = new URLSearchParams({ limit: "25" });
+  if (status) query.set("status", status);
+  if (cursor) query.set("cursor", cursor);
+  return EmailListResponseSchema.parse(await call(`/api/emails?${query}`, { signal }));
+}
+
+export async function fetchEmail(id: number, signal?: AbortSignal): Promise<EmailDetail> {
+  return EmailDetailSchema.parse(await call(`/api/emails/${id}`, { signal }));
+}
+
+export async function retryEmail(id: number): Promise<void> {
+  await call(`/api/emails/${id}/retry`, { method: "POST" });
+}
+
+export async function sendEmailsNow(): Promise<{ transport: string; sent: number; retrying: number; failed: number }> {
+  return (await call("/api/emails/send-now", { method: "POST" })) as { transport: string; sent: number; retrying: number; failed: number };
 }

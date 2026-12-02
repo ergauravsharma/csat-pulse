@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { MIN_COACHING_NOTE, MIN_ROOT_CAUSE, type DsatCategory, type DsatDetail, type SaveDsat } from "@csat-pulse/shared";
 import { ApiError, fetchDsat, reviewDsat, saveDsat, submitDsat } from "./api";
+import { FixSuggestions } from "./FixLibraryPage";
 import { timeAgo } from "./IngestionCard";
 import { label, useLang, type Lang } from "./lang";
 import { Link } from "./router";
@@ -23,6 +24,10 @@ const EVENT_TEXT: Record<string, string> = {
   actioned: "Submitted for QA",
   qa_approved: "Approved by QA",
   qa_returned: "Returned by QA",
+  email_queued: "Coaching email queued",
+  email_sent: "Coaching email sent",
+  email_failed: "Coaching email failed",
+  email_skipped: "No coaching email",
 };
 
 export function DsatPage({ id }: { id: number }) {
@@ -234,6 +239,12 @@ function WorkForm({ d, onChange, onReload }: { d: DsatDetail; onChange(d: DsatDe
           <textarea rows={3} value={coachingNote} onChange={(e) => setCoachingNote(e.target.value)} placeholder="e.g. Check the billing history before saying a refund isn't possible." />
           <Counter text={coachingNote} min={MIN_COACHING_NOTE} />
         </label>
+        {/* M6: approved coaching from the fix library for the picked category. "Use" adds it to the box (never replaces what's typed) */}
+        <FixSuggestions
+          categoryId={categoryId}
+          excludeId={d.id}
+          onUse={(note) => setCoachingNote((current) => (current.trim() ? `${current.trim()}\n${note}` : note))}
+        />
 
         {problem && (
           <div className="badge badge-down">

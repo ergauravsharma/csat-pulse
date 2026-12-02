@@ -1,6 +1,6 @@
 /**
  * Entry point: load config, open the database, build the app, start
- * listening, and start the ingestion schedule.
+ * listening, and start the ingestion schedule and the email sender.
  * Run with `npm run dev` (auto-restarts on save) or `npm start` after a build.
  */
 import { loadConfig } from "./config.js";
@@ -9,6 +9,8 @@ import { DemoUsers } from "./auth/demo-users.js";
 import { deleteExpiredSessions } from "./auth/sessions.js";
 import { openDatabase } from "./db/client.js";
 import { ensureDefaultCategories } from "./dsats/categories.js";
+import { EmailSender } from "./emails/sender.js";
+import { LogTransport, SmtpTransport } from "./emails/transport.js";
 import { startScheduler } from "./ingestion/scheduler.js";
 import { IngestionService } from "./ingestion/service.js";
 import { VendorClient } from "./ingestion/vendor-client.js";
@@ -53,7 +55,14 @@ const ingestion = new IngestionService(
 const interrupted = await ingestion.markInterruptedRuns();
 if (interrupted) console.log(`Marked ${interrupted} interrupted ingestion run(s) as failed`);
 
-const app = createApp(config, { database, ingestion, demoUsers });
+// Coaching emails (M6): SMTP if configured, otherwise a one-line console log per email
+const emailSender = new EmailSender(database.db, config.SMTP_URL ? new SmtpTransport(config.SMTP_URL) : new LogTransport(), {
+  from: config.EMAIL_FROM,
+});
+const stopEmails = emailSender.start(config.EMAIL_SEND_EVERY_SECONDS);
+console.log(`Emails: ${config.SMTP_URL ? "SMTP" : "console log (no SMTP_URL)"}, checking the outbox every ${config.EMAIL_SEND_EVERY_SECONDS}s`);
+
+const app = createApp(config, { database, ingestion, emailSender, demoUsers });
 
 // Tidy up expired logins once an hour
 const sessionCleanup = setInterval(() => deleteExpiredSessions(database.db).catch(console.error), 60 * 60_000);
@@ -77,6 +86,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     console.log(`${signal} received, shutting down...`);
     stopScheduler();
+    stopEmails();
     server.close(async () => {
       await database.close();
       process.exit(0);
