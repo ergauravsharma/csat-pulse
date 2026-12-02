@@ -8,6 +8,8 @@ import { createApp } from "./app.js";
 import { DemoUsers } from "./auth/demo-users.js";
 import { deleteExpiredSessions } from "./auth/sessions.js";
 import { openDatabase } from "./db/client.js";
+import { GeminiClient } from "./ai/llm.js";
+import { AiService } from "./ai/service.js";
 import { ensureDefaultCategories } from "./dsats/categories.js";
 import { EmailSender } from "./emails/sender.js";
 import { LogTransport, SmtpTransport } from "./emails/transport.js";
@@ -62,7 +64,21 @@ const emailSender = new EmailSender(database.db, config.SMTP_URL ? new SmtpTrans
 const stopEmails = emailSender.start(config.EMAIL_SEND_EVERY_SECONDS);
 console.log(`Emails: ${config.SMTP_URL ? "SMTP" : "console log (no SMTP_URL)"}, checking the outbox every ${config.EMAIL_SEND_EVERY_SECONDS}s`);
 
-const app = createApp(config, { database, ingestion, emailSender, demoUsers });
+// AI (M7): Gemini when a key is set; otherwise everything uses the built-in rules
+const ai = new AiService(
+  database.db,
+  config.GOOGLE_API_KEY
+    ? new GeminiClient({ apiKey: config.GOOGLE_API_KEY, model: config.GEMINI_MODEL, timeoutMs: config.AI_TIMEOUT_SECONDS * 1000 })
+    : null,
+  { dailyLimit: config.AI_DAILY_CALL_LIMIT },
+);
+console.log(
+  config.GOOGLE_API_KEY
+    ? `AI: ${config.GEMINI_MODEL}, up to ${config.AI_DAILY_CALL_LIMIT} calls a day`
+    : "AI: off (no GOOGLE_API_KEY), suggestions and themes use the built-in rules",
+);
+
+const app = createApp(config, { database, ingestion, emailSender, ai, demoUsers });
 
 // Tidy up expired logins once an hour
 const sessionCleanup = setInterval(() => deleteExpiredSessions(database.db).catch(console.error), 60 * 60_000);

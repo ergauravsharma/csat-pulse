@@ -27,6 +27,15 @@ import {
   EmailDetailSchema,
   EmailListResponseSchema,
   FixListResponseSchema,
+  AiStatsSchema,
+  AskSuggestionsResultSchema,
+  DsatSuggestionsSchema,
+  ThemesResponseSchema,
+  type AiStats,
+  type AskSuggestions,
+  type AskSuggestionsResult,
+  type DsatSuggestions,
+  type ThemesResponse,
   type EmailDetail,
   type EmailListResponse,
   type EmailStatus,
@@ -277,4 +286,31 @@ export async function retryEmail(id: number): Promise<void> {
 
 export async function sendEmailsNow(): Promise<{ transport: string; sent: number; retrying: number; failed: number }> {
   return (await call("/api/emails/send-now", { method: "POST" })) as { transport: string; sent: number; retrying: number; failed: number };
+}
+
+// --- AI (M7) -----------------------------------------------------------------------
+
+export async function fetchSuggestions(dsatId: number, signal?: AbortSignal): Promise<DsatSuggestions> {
+  return DsatSuggestionsSchema.parse(await call(`/api/ai/suggestions/${dsatId}`, { signal }));
+}
+
+export async function askSuggestions(body: AskSuggestions): Promise<AskSuggestionsResult> {
+  return AskSuggestionsResultSchema.parse(await call("/api/ai/suggestions", { method: "POST", body: JSON.stringify(body) }));
+}
+
+export async function fetchThemes(week: string | null, siteCode: string | null, signal?: AbortSignal): Promise<ThemesResponse> {
+  const q = new URLSearchParams();
+  if (week) q.set("week", week);
+  if (siteCode) q.set("siteCode", siteCode);
+  return ThemesResponseSchema.parse(await call(`/api/ai/themes?${q}`, { signal }));
+}
+
+export async function generateThemes(week: string | null, siteCode: string | null): Promise<ThemesResponse> {
+  return ThemesResponseSchema.parse(
+    await call("/api/ai/themes", { method: "POST", body: JSON.stringify({ week: week ?? undefined, siteCode: siteCode ?? undefined }) }),
+  );
+}
+
+export async function fetchAiStats(signal?: AbortSignal): Promise<AiStats> {
+  return AiStatsSchema.parse(await call("/api/ai/stats", { signal }));
 }

@@ -82,18 +82,21 @@ function CategoryRow({ c, onSaved }: { c: DsatCategory; onSaved(): void }) {
     <div className={`cat-row level-${c.level} ${c.active ? "" : "cat-off"}`}>
       <input value={en} onChange={(e) => setEn(e.target.value)} aria-label="English label" />
       <input value={ja} onChange={(e) => setJa(e.target.value)} aria-label="Japanese label" lang="ja" />
-      <code className="muted">{c.code}</code>
-      {changed && (
-        <button type="button" disabled={busy} onClick={() => save({ labelEn: en, labelJa: ja })}>
-          Save
-        </button>
-      )}
-      {c.level > 1 && (
-        <button type="button" className="secondary" disabled={busy} onClick={() => save({ active: !c.active })}>
-          {c.active ? "Switch off" : "Switch on"}
-        </button>
-      )}
-      {error && <span className="badge badge-down">{error}</span>}
+      <code className="muted cat-code" title={c.code}>{c.code}</code>
+      {/* Buttons share one fixed-width column, so they stay on the row at any depth */}
+      <span className="cat-actions">
+        {changed && (
+          <button type="button" disabled={busy} onClick={() => save({ labelEn: en, labelJa: ja })}>
+            Save
+          </button>
+        )}
+        {c.level > 1 && (
+          <button type="button" className="secondary" disabled={busy} onClick={() => save({ active: !c.active })}>
+            {c.active ? "Switch off" : "Switch on"}
+          </button>
+        )}
+      </span>
+      {error && <span className="badge badge-down cat-error">{error}</span>}
     </div>
   );
 }
@@ -128,13 +131,16 @@ function AddChild({ parent, onAdded }: { parent: DsatCategory; onAdded(): void }
     <div className="cat-row">
       <input placeholder="English" value={en} onChange={(e) => setEn(e.target.value)} />
       <input placeholder="日本語" value={ja} onChange={(e) => setJa(e.target.value)} lang="ja" />
-      <button type="button" onClick={add} disabled={en.trim().length < 2 || ja.trim().length < 1}>
-        Add
-      </button>
-      <button type="button" className="secondary" onClick={() => setOpen(false)}>
-        Cancel
-      </button>
-      {error && <span className="badge badge-down">{error}</span>}
+      <span />
+      <span className="cat-actions">
+        <button type="button" onClick={add} disabled={en.trim().length < 2 || ja.trim().length < 1}>
+          Add
+        </button>
+        <button type="button" className="secondary" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </span>
+      {error && <span className="badge badge-down cat-error">{error}</span>}
     </div>
   );
 }

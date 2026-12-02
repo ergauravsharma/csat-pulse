@@ -9,11 +9,13 @@
     "start": "node --env-file-if-exists=../../.env dist/server.js",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "eval:ai": "tsx --env-file-if-exists=../../.env scripts/eval-ai.ts"
   },
   "dependencies": {
     "@csat-pulse/shared": "*",
     "@electric-sql/pglite": "^0.6.1",
+    "@google/genai": "^3.6.1",
     "csv-parse": "^7.0.3",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",

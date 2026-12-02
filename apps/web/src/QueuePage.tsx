@@ -4,10 +4,11 @@
  * "Load more" paging. Managers see their team; site roles their site.
  */
 import { useEffect, useState } from "react";
-import type { DsatCounts, DsatListItem, DsatTab, MeResponse } from "@csat-pulse/shared";
+import { WORK_ROLES, type DsatCounts, type DsatListItem, type DsatTab, type MeResponse } from "@csat-pulse/shared";
 import { fetchDsatCounts, fetchDsats } from "./api";
 import { label, useLang } from "./lang";
 import { navigate } from "./router";
+import { AskAiForQueue } from "./Suggestions";
 import { ageDays, StatusPill, useCategories } from "./ui";
 
 const TABS: { key: DsatTab; title: string }[] = [
@@ -107,6 +108,8 @@ export function QueuePage({ me }: { me: MeResponse }) {
           <span className="muted">
             {total.toLocaleString()} DSATs · {me.scopeLabel}
           </span>
+          {/* M7: one AI call for the 20 oldest DSATs on the to-do list */}
+          {tab === "todo" && WORK_ROLES.includes(me.user.role) && <AskAiForQueue />}
         </div>
 
         {error && <p className="badge badge-down">{error}</p>}

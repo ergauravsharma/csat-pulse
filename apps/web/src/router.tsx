@@ -1,5 +1,5 @@
 /**
- * A tiny router using the URL's #hash: #/dsats, #/dsats/42, #/reports, #/fixes, #/emails, #/admin/categories.
+ * A tiny router using the URL's #hash: #/dsats, #/dsats/42, #/reports, #/insights, #/fixes, #/emails, #/admin/categories.
  *
  * Why not a library? We only need a handful of pages, and hash URLs work on any static
  * host with no server setup. The browser's back/forward buttons work because
@@ -12,6 +12,7 @@ export type Route =
   | { page: "queue" }
   | { page: "dsat"; id: number }
   | { page: "reports" }
+  | { page: "insights" }
   | { page: "fixes" }
   | { page: "emails" }
   | { page: "categories" }
@@ -23,6 +24,7 @@ export function parseHash(hash: string): Route {
   if (path === "/") return { page: "home" };
   if (path === "/dsats") return { page: "queue" };
   if (path === "/reports") return { page: "reports" };
+  if (path === "/insights") return { page: "insights" };
   if (path === "/fixes") return { page: "fixes" };
   if (path === "/emails") return { page: "emails" };
   if (path === "/admin/categories") return { page: "categories" };

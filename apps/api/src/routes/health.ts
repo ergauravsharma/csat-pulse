@@ -8,7 +8,7 @@
 import { Router } from "express";
 import type { HealthResponse } from "@csat-pulse/shared";
 
-export const API_VERSION = "0.6.0";
+export const API_VERSION = "0.7.0";
 
 export function healthRouter(pingDatabase: () => Promise<boolean>) {
   const router = Router();

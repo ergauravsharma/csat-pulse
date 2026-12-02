@@ -1,8 +1,8 @@
 # CSAT Pulse
 
-**CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category, drafts the coaching note and summarises the week's themes.
+**CSAT/DSAT analytics for support teams.** CSAT Pulse pulls in customer survey results, sends every dissatisfied survey (DSAT) to the right manager, records the root cause and coaching, and shows which problems keep coming back. AI suggests the DSAT category and summarises the week's themes, with a keyword-rules fallback so everything works without a key.
 
-> **Status:** M6 done (coaching emails to agents via a transactional outbox with retries, and a searchable, anonymised fix library). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
+> **Status:** M7 done (AI category suggestions with a keyword-rules fallback, weekly themes, and an evaluation with a regression gate; works with or without a Gemini key). See the [roadmap](#roadmap) and the [milestone notes](docs/milestones/).
 > All data in this project is **fake**, generated for the demo.
 
 ---
@@ -47,7 +47,7 @@ flowchart LR
 | Shared | `packages/shared`: zod schemas + types used by both sides |
 | Data | PostgreSQL + Drizzle ORM. Locally: PGlite (Postgres in-process, zero setup); CI/production: a Postgres server |
 | Email | Transactional outbox + background sender; Nodemailer → Mailpit locally, or console log with no SMTP (M6) |
-| AI | Gemini (M7) |
+| AI | Gemini via `@google/genai`, JSON schema output, daily budget, keyword-rules fallback, golden-set eval (M7) |
 | Quality | Vitest + supertest, GitHub Actions CI |
 
 ## Project layout
@@ -55,7 +55,7 @@ flowchart LR
 ```
 csat-pulse/
 ├── apps/
-│   ├── api/          Express API: auth/ (sessions, roles, scopes), dsats/ (workflow, categories), reports/, emails/ (outbox, sender), fixes/, db/, ingestion/, routes/
+│   ├── api/          Express API: auth/ (sessions, roles, scopes), dsats/ (workflow, categories), reports/, emails/ (outbox, sender), fixes/, ai/ (rules, Gemini, themes, eval), db/, ingestion/, routes/
 │   ├── web/          React front end (Vite), hand-made SVG charts
 │   └── mock-vendor/  fake third-party survey API (auth, cursor paging, failures, live feed)
 ├── packages/
@@ -100,7 +100,8 @@ Low on memory? Run each app in its own terminal instead: `npm run dev:api`, `npm
 - [x] **M4:** DSAT workflow (manager queue, root-cause tagging, coaching, QA review) ([notes](docs/milestones/M4-dsat-workflow.md))
 - [x] **M5:** reports, fiscal calendar, CSV exports ([notes](docs/milestones/M5-reports.md))
 - [x] **M6:** coaching emails + searchable fix library ([notes](docs/milestones/M6-emails-and-fix-library.md))
-- [ ] **M7:** AI (category suggestion with accuracy eval, coaching drafts, weekly themes, ask-your-data)
+- [x] **M7:** AI category suggestions + weekly themes + evaluation ([notes](docs/milestones/M7-ai-suggestions-and-themes.md))
+- [ ] **Later (AI):** coaching-note drafts, "ask your CSAT data" with safe query templates
 - [ ] **M8:** deploy, demo logins, screenshots, demo video
 
 ## License
