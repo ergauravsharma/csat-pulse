@@ -1,7 +1,7 @@
 /**
  * Working a DSAT: the rules in one place.
  *
- *   open ──save──> in_review ──submit──> actioned (QA: pending) ──approve──> actioned (QA: approved)
+ *   open ──save──> in_review ──submit──> actioned (QA: pending) ──approve──> actioned (QA: approved) + coaching email queued (M6)
  *                     ^                                  │
  *                     └───────────── return (with note) ─┘
  *   withdrawn: the customer re-submitted a good score (ingestion does this; read-only)
@@ -33,6 +33,7 @@ import type { Db } from "../db/client.js";
 import { agents, dsatEvents, dsats, managers, surveyResponses, users } from "../db/schema.js";
 import { responsesInScope, type Scope } from "../auth/scope.js";
 import { isSelectable, loadCategories, pathTo } from "./categories.js";
+import { queueCoachingEmail } from "../emails/outbox.js";
 
 /** An error that carries the HTTP status the route should answer with */
 export class WorkflowError extends Error {
@@ -74,6 +75,7 @@ async function loadInScope(db: Db, id: number, scope: Scope): Promise<DsatRow> {
 /**
  * Apply a change ONLY if nobody else changed the DSAT since `version`,
  * and log it in the audit trail, in one transaction.
+ * `alsoInTransaction` runs inside the same transaction (M6: queue the coaching email).
  */
 async function updateWithVersion(
   db: Db,
@@ -82,6 +84,7 @@ async function updateWithVersion(
   changes: Partial<typeof dsats.$inferInsert>,
   events: { action: string; note?: string | null }[],
   userId: number,
+  alsoInTransaction?: (tx: Db) => Promise<unknown>,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const updated = await tx
@@ -95,6 +98,8 @@ async function updateWithVersion(
     if (events.length) {
       await tx.insert(dsatEvents).values(events.map((e) => ({ dsatId: id, userId, action: e.action, note: e.note ?? null })));
     }
+    // If this throws, the whole transaction (the change above included) is rolled back
+    if (alsoInTransaction) await alsoInTransaction(tx);
   });
 }
 
@@ -270,7 +275,11 @@ export async function review(db: Db, id: number, user: AuthUser, scope: Scope, i
 
   const decided = { qaById: user.id, qaAt: new Date(), qaNote: note };
   if (input.decision === "approve") {
-    await updateWithVersion(db, id, input.version, { ...decided, qaStatus: "approved" }, [{ action: "qa_approved", note }], user.id);
+    // Approved = the coaching is final, so the agent gets it by email (M6).
+    // The email is queued in the SAME transaction: no approval without its email, no email without its approval.
+    await updateWithVersion(db, id, input.version, { ...decided, qaStatus: "approved" }, [{ action: "qa_approved", note }], user.id, (tx) =>
+      queueCoachingEmail(tx, id, user.id),
+    );
   } else {
     // Back to the manager's to-do list, with QA's note on top
     await updateWithVersion(db, id, input.version, { ...decided, qaStatus: "returned", status: "in_review" }, [{ action: "qa_returned", note }], user.id);

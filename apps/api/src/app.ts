@@ -15,10 +15,13 @@ import type { Database } from "./db/client.js";
 import type { DemoUsers } from "./auth/demo-users.js";
 import { checkOrigin, loadUser } from "./auth/middleware.js";
 import { LoginRateLimiter } from "./auth/rate-limit.js";
+import type { EmailSender } from "./emails/sender.js";
 import type { IngestionService } from "./ingestion/service.js";
 import { authRouter } from "./routes/auth.js";
 import { categoriesRouter } from "./routes/categories.js";
 import { dsatsRouter } from "./routes/dsats.js";
+import { emailsRouter } from "./routes/emails.js";
+import { fixesRouter } from "./routes/fixes.js";
 import { healthRouter } from "./routes/health.js";
 import { ingestionRouter } from "./routes/ingestion.js";
 import { reportsRouter } from "./routes/reports.js";
@@ -26,6 +29,8 @@ import { reportsRouter } from "./routes/reports.js";
 export interface AppDeps {
   database: Database;
   ingestion: IngestionService;
+  /** Delivers queued coaching emails (M6) */
+  emailSender: EmailSender;
   /** null when DEMO_USERS is off */
   demoUsers: DemoUsers | null;
   /** Tests pass their own, to control time */
@@ -75,6 +80,8 @@ export function createApp(config: Config, deps: AppDeps) {
   app.use("/api/dsat-categories", categoriesRouter(deps.database.db));
   app.use("/api/reports", reportsRouter(deps.database.db, config.FISCAL_YEAR_START_MONTH));
   app.use("/api/ingestion", ingestionRouter(deps.ingestion));
+  app.use("/api/emails", emailsRouter(deps.database.db, deps.emailSender));
+  app.use("/api/fixes", fixesRouter(deps.database.db));
 
   // Unknown /api routes get a JSON 404 instead of Express's HTML page
   app.use("/api", (_req, res) => {

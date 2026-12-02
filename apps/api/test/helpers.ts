@@ -22,6 +22,8 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db/client.js";
 import { ensureDefaultCategories } from "../src/dsats/categories.js";
+import { EmailSender } from "../src/emails/sender.js";
+import { MemoryTransport } from "../src/emails/transport.js";
 import { IngestionService } from "../src/ingestion/service.js";
 import { VendorClient } from "../src/ingestion/vendor-client.js";
 
@@ -94,7 +96,13 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
     },
   );
 
-  const app = createApp(config, { database, ingestion, demoUsers, limiter });
+  // 5. Emails go to an in-memory "mail server" the tests can read (and make fail),
+  //    on a clock the tests can move forward to reach retry times
+  const mail = new MemoryTransport();
+  const clock = { offsetMs: 0 }; // real time + this; tests move it forward
+  const emailSender = new EmailSender(database.db, mail, { from: config.EMAIL_FROM, now: () => new Date(Date.now() + clock.offsetMs) });
+
+  const app = createApp(config, { database, ingestion, emailSender, demoUsers, limiter });
 
   return {
     app,
@@ -102,6 +110,10 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
     database,
     db: database.db,
     ingestion,
+    emailSender,
+    mail,
+    /** The email sender's clock: move it forward to reach a retry time */
+    clock,
     dataset,
     vendorStore,
     demoUsers,

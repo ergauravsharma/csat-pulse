@@ -6,7 +6,8 @@
  * Column names are written out in snake_case so the SQL is easy to read
  * in any database tool; the TypeScript names are camelCase.
  */
-import { boolean, index, integer, pgTable, smallint, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** timestamptz = timestamp WITH time zone: always stored in UTC, no ambiguity */
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -152,6 +153,12 @@ export const dsats = pgTable(
     index("dsats_status_idx").on(t.status),
     index("dsats_manager_idx").on(t.assignedManagerId),
     index("dsats_qa_idx").on(t.qaStatus),
+    // M6 fix library: two GIN indexes on what managers wrote, one per kind of search.
+    // Each is built on the exact expression the search uses (it must match to be used).
+    //   1. full-text (words, "refunds" = "refund")
+    index("dsats_fix_search_idx").using("gin", sql`to_tsvector('english', coalesce(${t.rootCause}, '') || ' ' || coalesce(${t.coachingNote}, ''))`),
+    //   2. trigrams (any substring: Japanese, partial words). Needs the pg_trgm extension (migration 0004)
+    index("dsats_fix_substring_idx").using("gin", sql`(coalesce(${t.rootCause}, '') || ' ' || coalesce(${t.coachingNote}, '')) gin_trgm_ops`),
   ],
 );
 
@@ -244,4 +251,42 @@ export const sessions = pgTable(
     lastSeenAt: time("last_seen_at").notNull().defaultNow(),
   },
   (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expires_idx").on(t.expiresAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Email outbox (M6): the "transactional outbox" pattern.
+//
+// When QA approves a DSAT we do NOT call the mail server inside the request.
+// We insert a row here IN THE SAME TRANSACTION as the approval. Either both
+// happen or neither does, so an approval can't be lost because email was
+// down, and an email can't go out for an approval that was rolled back.
+// A background sender (emails/sender.ts) delivers pending rows, with retries.
+// ---------------------------------------------------------------------------
+
+export const emailOutbox = pgTable(
+  "email_outbox",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    kind: text("kind").notNull(), // "dsat_coaching" for now
+    dsatId: integer("dsat_id").references(() => dsats.id),
+    toEmail: text("to_email").notNull(),
+    toName: text("to_name").notNull(),
+    ccEmail: text("cc_email"), // the agent's manager
+    language: text("language").notNull(), // en | ja
+    subject: text("subject").notNull(),
+    textBody: text("text_body").notNull(),
+    htmlBody: text("html_body").notNull(),
+    status: text("status").notNull().default("pending"), // pending | sent | failed
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    nextAttemptAt: time("next_attempt_at").notNull().defaultNow(), // retries wait longer each time
+    createdAt: time("created_at").notNull().defaultNow(),
+    sentAt: time("sent_at"),
+  },
+  (t) => [
+    // Idempotency: one coaching email per DSAT, enforced by the database
+    uniqueIndex("email_outbox_kind_dsat_idx").on(t.kind, t.dsatId),
+    // The sender's question: "what is due?"
+    index("email_outbox_due_idx").on(t.status, t.nextAttemptAt),
+  ],
 );

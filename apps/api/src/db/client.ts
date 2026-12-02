@@ -11,6 +11,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
@@ -62,7 +63,10 @@ export async function openDatabase(options: DatabaseOptions): Promise<Database> 
   // PGlite: "memory://" stays in RAM; anything else is a folder on disk
   const inMemory = options.pgliteDir === "memory://";
   if (!inMemory) mkdirSync(options.pgliteDir, { recursive: true });
-  const client = inMemory ? new PGlite() : new PGlite(resolve(options.pgliteDir));
+  // pg_trgm (M6): trigram indexes make substring search (ILIKE '%...%') fast. A real
+  // Postgres server has it built in; PGlite loads it as an add-on.
+  const extensions = { pg_trgm };
+  const client = inMemory ? new PGlite({ extensions }) : new PGlite(resolve(options.pgliteDir), { extensions });
   const db = drizzlePglite(client, { schema });
   await migratePglite(db, { migrationsFolder });
   return { db, kind: "pglite", ping: () => ping(db), close: () => client.close() };

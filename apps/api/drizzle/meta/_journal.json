@@ -29,6 +29,13 @@
       "when": 1796142473642,
       "tag": "0003_report_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796192182495,
+      "tag": "0004_m6_email_outbox",
+      "breakpoints": true
     }
   ]
 }
