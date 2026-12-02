@@ -6,6 +6,7 @@
  *   #/dsats               DSAT queue (M4)
  *   #/dsats/:id           One DSAT: analysis, QA review, timeline (M4)
  *   #/reports             Reports: KPIs, trends, drivers, breakdowns, CSV (M5)
+ *   #/insights            Weekly themes + how good the AI suggestions are (M7)
  *   #/fixes               Fix library: approved coaching, searchable (M6)
  *   #/emails              Coaching emails sent to agents (M6)
  *   #/admin/categories    Category tree (admins, M4)
@@ -22,6 +23,7 @@ import { LangProvider, LangToggle } from "./lang";
 import { LoginPage } from "./LoginPage";
 import { EmailsPage } from "./EmailsPage";
 import { FixLibraryPage } from "./FixLibraryPage";
+import { InsightsPage } from "./InsightsPage";
 import { QueuePage } from "./QueuePage";
 import { ReportsPage } from "./ReportsPage";
 import { Link, useRoute } from "./router";
@@ -66,6 +68,9 @@ function SignedIn({ me }: { me: MeResponse }) {
     case "reports":
       page = <ReportsPage me={me} />;
       break;
+    case "insights":
+      page = <InsightsPage me={me} />;
+      break;
     case "fixes":
       page = <FixLibraryPage />;
       break;
@@ -89,6 +94,7 @@ function SignedIn({ me }: { me: MeResponse }) {
             <Link to="/" className={route.page === "home" ? "on" : ""}>Home</Link>
             <Link to="/dsats" className={route.page === "queue" || route.page === "dsat" ? "on" : ""}>DSAT queue</Link>
             <Link to="/reports" className={route.page === "reports" ? "on" : ""}>Reports</Link>
+            <Link to="/insights" className={route.page === "insights" ? "on" : ""}>Insights</Link>
             <Link to="/fixes" className={route.page === "fixes" ? "on" : ""}>Fix library</Link>
             {/* Coaching emails are about named agents: not for viewers */}
             {me.user.role !== "viewer" && (
@@ -125,7 +131,6 @@ function Home({ isAdmin }: { isAdmin: boolean }) {
       <section className="card">
         <h2>Coming next</h2>
         <ol>
-          <li>M7: AI category suggestions + weekly themes</li>
           <li>M8: deploy + live demo</li>
         </ol>
       </section>

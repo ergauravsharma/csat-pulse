@@ -25,6 +25,8 @@ export * from "./fiscal.js";
 export * from "./csv.js";
 // Coaching emails and the fix library (M6)
 export * from "./emails.js";
+// AI category suggestions and weekly themes (M7)
+export * from "./ai.js";
 
 // ---------------------------------------------------------------------------
 // Health check (M0): proves web -> API wiring works end to end

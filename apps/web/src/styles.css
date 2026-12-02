@@ -250,11 +250,13 @@ button:disabled {
 /* --- M4: navigation, queue, DSAT page, categories --- */
 .nav {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap; /* 8 pages now: on a narrow window, links move to a second row instead of breaking */
+  gap: 4px 16px;
   margin-top: -4px;
 }
 
 .nav a {
+  white-space: nowrap; /* "Fix library" stays one link on one line */
   color: #52606d;
   text-decoration: none;
   padding-bottom: 2px;
@@ -471,16 +473,41 @@ textarea,
   padding-left: 0;
 }
 
+/* English | Japanese | code | buttons. The two text boxes share the space that's
+   left, so deeper (more indented) rows shrink their boxes instead of wrapping. */
 .cat-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 9.5rem 11.5rem;
   align-items: center;
   gap: 8px;
   padding: 4px 0;
 }
 
 .cat-row input {
-  width: 210px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.cat-code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cat-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cat-error {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 700px) {
+  .cat-row {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .cat-row.level-1 input {
@@ -898,4 +925,96 @@ input[type="search"] {
   background: #f5f7fa;
   border-radius: 8px;
   padding: 12px;
+}
+
+/* --- M7: AI suggestions + insights --- */
+.suggestion-box {
+  border: 1px solid #d9e2ec;
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.suggestion-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+}
+
+.suggestion {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+.suggestion .link-button {
+  margin: 0;
+}
+
+/* "AI" / "Rules": which source said it, always in words */
+.source-tag {
+  display: inline-block;
+  min-width: 42px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #52606d;
+  text-transform: uppercase;
+}
+
+.confidence {
+  font-size: 0.8rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e4e7eb;
+  color: #3e4c59;
+}
+
+.confidence-high {
+  background: #e3f9e5;
+  color: #05400a;
+}
+
+.confidence-low {
+  background: #fff4e5;
+  color: #7a4100;
+}
+
+.ask-ai {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.themes .headline {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin: 4px 0;
+}
+
+.theme {
+  border-top: 1px solid #e4e7eb;
+  padding: 10px 0 4px;
+}
+
+.theme-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.theme p {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+.theme-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.themes h3 {
+  font-size: 0.95rem;
+  margin: 14px 0 4px;
 }

@@ -22,10 +22,12 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { openDatabase } from "../src/db/client.js";
 import { ensureDefaultCategories } from "../src/dsats/categories.js";
+import { AiService } from "../src/ai/service.js";
 import { EmailSender } from "../src/emails/sender.js";
 import { MemoryTransport } from "../src/emails/transport.js";
 import { IngestionService } from "../src/ingestion/service.js";
 import { VendorClient } from "../src/ingestion/vendor-client.js";
+import { FakeLlm } from "./fake-llm.js";
 
 export const END = new Date("2026-12-01T00:00:00Z");
 export const VENDOR_KEY = "test-vendor-key";
@@ -40,6 +42,8 @@ export interface TestWorldOptions {
   random?: () => number;
   /** The key the API sends (set wrong to test auth failures) */
   apiSendsKey?: string;
+  /** AI calls allowed per day (M7) */
+  aiDailyLimit?: number;
 }
 
 export async function createTestWorld(options: TestWorldOptions = {}) {
@@ -102,7 +106,11 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
   const clock = { offsetMs: 0 }; // real time + this; tests move it forward
   const emailSender = new EmailSender(database.db, mail, { from: config.EMAIL_FROM, now: () => new Date(Date.now() + clock.offsetMs) });
 
-  const app = createApp(config, { database, ingestion, emailSender, demoUsers, limiter });
+  // 6. AI with a fake model the tests control (and a small daily budget, to test running out)
+  const llm = new FakeLlm();
+  const ai = new AiService(database.db, llm, { dailyLimit: options.aiDailyLimit ?? 15, sleep: async () => {} });
+
+  const app = createApp(config, { database, ingestion, emailSender, ai, demoUsers, limiter });
 
   return {
     app,
@@ -112,6 +120,8 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
     ingestion,
     emailSender,
     mail,
+    ai,
+    llm,
     /** The email sender's clock: move it forward to reach a retry time */
     clock,
     dataset,

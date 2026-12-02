@@ -50,6 +50,15 @@ const EnvSchema = z
     // How often the sender checks the outbox
     EMAIL_SEND_EVERY_SECONDS: z.coerce.number().positive().default(10),
 
+    // --- AI (M7) ---
+    // Empty = AI off: every suggestion and summary uses the built-in rules instead
+    GOOGLE_API_KEY: optionalString,
+    GEMINI_MODEL: z.string().min(3).default("gemini-3.6-flash"),
+    // The free tier allows about 20 requests a day; keep a few for other projects
+    AI_DAILY_CALL_LIMIT: z.coerce.number().int().min(0).default(15),
+    // Give up on a request after this long (the SDK's own default is to wait forever)
+    AI_TIMEOUT_SECONDS: z.coerce.number().positive().default(60),
+
     // --- Logins (M3) ---
     SESSION_DAYS: z.coerce.number().positive().default(7), // how long a login lasts
     // Demo logins for every role (see auth/demo-users.ts). Default: on, except in production

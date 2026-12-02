@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { MIN_COACHING_NOTE, MIN_ROOT_CAUSE, type DsatCategory, type DsatDetail, type SaveDsat } from "@csat-pulse/shared";
 import { ApiError, fetchDsat, reviewDsat, saveDsat, submitDsat } from "./api";
 import { FixSuggestions } from "./FixLibraryPage";
+import { SuggestionBox } from "./Suggestions";
 import { timeAgo } from "./IngestionCard";
 import { label, useLang, type Lang } from "./lang";
 import { Link } from "./router";
@@ -203,6 +204,15 @@ function WorkForm({ d, onChange, onReload }: { d: DsatDetail; onChange(d: DsatDe
     <section className="card">
       <h2>Your analysis</h2>
       <div className="form">
+        {/* M7: rules + AI suggestion. "Use this" fills the picker below, nothing is saved until you save */}
+        <SuggestionBox
+          dsatId={d.id}
+          currentCategoryId={categoryId}
+          onUse={(s) => {
+            setPath(s.categoryPath.map((c) => c.id));
+            if (controllable === null && s.driver) setControllable(CONTROLLABLE_DRIVERS.includes(s.driver));
+          }}
+        />
         <div className="category-picker">
           {levels.map((lvl, i) => (
             <label key={lvl.title}>

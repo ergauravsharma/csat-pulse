@@ -7,7 +7,7 @@
  * in any database tool; the TypeScript names are camelCase.
  */
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, smallint, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 /** timestamptz = timestamp WITH time zone: always stored in UTC, no ambiguity */
 const time = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -289,4 +289,70 @@ export const emailOutbox = pgTable(
     // The sender's question: "what is due?"
     index("email_outbox_due_idx").on(t.status, t.nextAttemptAt),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// AI (M7)
+// ---------------------------------------------------------------------------
+
+/**
+ * Every request sent to the model, successful or not. Three jobs:
+ *   1. the daily budget: "how many calls today?" (the free tier is small)
+ *   2. troubleshooting: what failed, how slow was it
+ *   3. cost: tokens in and out
+ */
+export const aiCalls = pgTable(
+  "ai_calls",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    purpose: text("purpose").notNull(), // suggest | themes
+    model: text("model").notNull(),
+    status: text("status").notNull(), // ok | invalid | quota | timeout | error
+    items: integer("items").notNull().default(1), // DSATs in this one call (batching)
+    latencyMs: integer("latency_ms").notNull(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    error: text("error"),
+    userId: integer("user_id").references(() => users.id),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("ai_calls_created_idx").on(t.createdAt)],
+);
+
+/**
+ * Category suggestions, one per DSAT per source (rules / gemini). Kept so we
+ * can later compare them with what the manager actually chose (accuracy).
+ */
+export const aiSuggestions = pgTable(
+  "ai_suggestions",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    dsatId: integer("dsat_id")
+      .notNull()
+      .references(() => dsats.id),
+    source: text("source").notNull(), // rules | gemini
+    categoryId: integer("category_id").references(() => dsatCategories.id), // null = no idea
+    driver: text("driver"),
+    confidence: text("confidence").notNull(), // high | medium | low
+    reason: text("reason").notNull(),
+    model: text("model"), // the Gemini model, or the rules version
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("ai_suggestions_dsat_source_idx").on(t.dsatId, t.source)],
+);
+
+/** Weekly themes, one per scope ("all", "site:MNL", "team:M-MNL-1") per week */
+export const weeklyThemes = pgTable(
+  "weekly_themes",
+  {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    scopeKey: text("scope_key").notNull(),
+    weekStart: text("week_start").notNull(), // YYYY-MM-DD (a Monday, UTC)
+    source: text("source").notNull(), // rules | gemini
+    model: text("model"),
+    content: jsonb("content").notNull(), // the WeeklyThemes object shown on the page
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("weekly_themes_scope_week_idx").on(t.scopeKey, t.weekStart)],
 );
