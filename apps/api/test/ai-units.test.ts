@@ -98,7 +98,7 @@ function fakeGoogle(answer: (call: number) => Response | Promise<Response>) {
 }
 
 const googleOk = (text: string) =>
-  new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 321, candidatesTokenCount: 45 } }), {
+  new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 321, candidatesTokenCount: 45, thoughtsTokenCount: 2100 } }), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
@@ -108,10 +108,10 @@ const googleError = (status: number, word: string) =>
 const request = { system: "s", prompt: "p", jsonSchema: { type: "object" } };
 
 describe("GeminiClient", () => {
-  it("returns the text and token counts", async () => {
+  it("returns the text and token counts, thinking tokens included", async () => {
     const google = fakeGoogle(() => googleOk('{"results":[]}'));
     const client = new GeminiClient({ apiKey: "test-key", model: "gemini-test", timeoutMs: 5000, fetch: google.fetch });
-    expect(await client.generateJson(request)).toEqual({ text: '{"results":[]}', inputTokens: 321, outputTokens: 45 });
+    expect(await client.generateJson(request)).toEqual({ text: '{"results":[]}', inputTokens: 321, outputTokens: 45, thinkingTokens: 2100 });
   });
 
   it("a 429 (quota) is reported as 'quota' after ONE request: the SDK must not retry it", async () => {
@@ -174,7 +174,7 @@ describe("speed and incomplete runs (found in a real eval run)", () => {
         return { text: JSON.stringify({ results: ids.map((id) => ({ id, category: reasonFor[truth.get(id)!], confidence: "high", reason: "r" })) }), inputTokens: 1, outputTokens: 1 };
       },
     };
-    const { predictions, calls } = await predictWithModel(client, items);
+    const { predictions, calls } = await predictWithModel(client, items, 20);
     expect(calls.map((c) => c.items)).toEqual([20, 20, 16]);
     expect(calls[0]!.error).toMatch(/504/);
     const report = score("fake", items, predictions);

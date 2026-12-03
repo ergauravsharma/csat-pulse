@@ -58,6 +58,9 @@ const EnvSchema = z
     AI_DAILY_CALL_LIMIT: z.coerce.number().int().min(0).default(15),
     // Give up on a request after this long (the SDK's own default is to wait forever)
     AI_TIMEOUT_SECONDS: z.coerce.number().positive().default(60),
+    // DSATs per AI request. Bigger = fewer requests (quota) but slower; must finish inside AI_TIMEOUT_SECONDS.
+    // Measured 2-3 s per comment on gemini-3.6-flash, so 10 (~30 s) leaves room; 20 timed out.
+    AI_BATCH_SIZE: z.coerce.number().int().min(1).max(20).default(10),
     // How much the model thinks before answering (minimal | low | medium | high). Empty = the model's default.
     // Less thinking = faster; check accuracy with `npm run eval:ai -w apps/api -- --thinking=low` first
     AI_THINKING_LEVEL: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["minimal", "low", "medium", "high"]).optional()),

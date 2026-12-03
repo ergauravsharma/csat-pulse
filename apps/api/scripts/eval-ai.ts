@@ -1,13 +1,14 @@
 /**
  * npm run eval:ai -w apps/api                       rules, and Gemini too if GOOGLE_API_KEY is set
  * npm run eval:ai -w apps/api -- --thinking=low     try a thinking level (minimal|low|medium|high)
+ * npm run eval:ai -w apps/api -- --batch=5 --timeout=120   comments per request / seconds to wait
  * npm run eval:ai -w apps/api -- --update-baseline  save today's scores as the new baseline
  *
  * Scores category suggestions against the golden set (src/ai/golden.ts) and
  * compares them with eval/baseline.json. Exits with code 1 if a score dropped
  * more than 0.02 below its baseline, so it can gate a change (like Day 29).
  *
- * Gemini cost: 56 comments in batches of 20 (the app's size) = 3 requests per run.
+ * Gemini cost: 56 comments in batches of AI_BATCH_SIZE (default 10) = 6 requests per run.
  * A run where a request failed is INCOMPLETE: it's shown, but never gated or saved as a baseline.
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -21,6 +22,12 @@ const RESULTS = resolve("eval/results");
 const update = process.argv.includes("--update-baseline");
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
 const thinking = (arg("thinking") ?? process.env.AI_THINKING_LEVEL ?? "") || undefined;
+const batch = Number(arg("batch") ?? process.env.AI_BATCH_SIZE ?? 10);
+const timeoutSeconds = Number(arg("timeout") ?? process.env.AI_TIMEOUT_SECONDS ?? 60);
+if (!Number.isInteger(batch) || batch < 1 || batch > 56 || !(timeoutSeconds > 0)) {
+  console.error("--batch must be 1-56 and --timeout a number of seconds");
+  process.exit(2);
+}
 if (thinking && !THINKING_LEVELS.includes(thinking as ThinkingSetting)) {
   console.error(`--thinking must be one of: ${THINKING_LEVELS.join(", ")}`);
   process.exit(2);
@@ -36,13 +43,13 @@ const key = process.env.GOOGLE_API_KEY;
 const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
 if (key) {
   const source = thinking ? `${model} (thinking ${thinking})` : model;
-  console.log(`Asking ${source}...`);
-  const client = new GeminiClient({ apiKey: key, model, timeoutMs: Number(process.env.AI_TIMEOUT_SECONDS || 60) * 1000, thinking: thinking as ThinkingSetting | undefined });
-  const { predictions, calls } = await predictWithModel(client, items);
+  console.log(`Asking ${source}: ${batch} comments per request, ${timeoutSeconds} s time limit...`);
+  const client = new GeminiClient({ apiKey: key, model, timeoutMs: timeoutSeconds * 1000, thinking: thinking as ThinkingSetting | undefined });
+  const { predictions, calls } = await predictWithModel(client, items, batch);
   for (const c of calls) {
     const perComment = (c.ms / c.items / 1000).toFixed(1);
     console.log(
-      `  call: ${c.items} comments, ${(c.ms / 1000).toFixed(1)} s (${perComment} s per comment), tokens in/out ${c.inputTokens ?? "?"}/${c.outputTokens ?? "?"}${c.error ? `\n    FAILED: ${c.error.slice(0, 160)}` : ""}`,
+      `  call: ${c.items} comments, ${(c.ms / 1000).toFixed(1)} s (${perComment} s per comment), tokens in/thinking/out ${c.inputTokens ?? "?"}/${c.thinkingTokens ?? "?"}/${c.outputTokens ?? "?"}${c.error ? `\n    FAILED: ${c.error.slice(0, 160)}` : ""}`,
     );
   }
   if (calls.some((c) => c.error)) incomplete.add(source);
@@ -91,5 +98,5 @@ if (update) {
   console.log("\nREGRESSION:\n  " + problems.join("\n  "));
   process.exit(1);
 } else {
-  console.log("\nPASS: no score dropped below its baseline.");
+  console.log(`\nPASS: no score dropped below its baseline${incomplete.size ? ` (checked: ${complete.map((r) => r.source).join(", ")}; the incomplete run was skipped)` : ""}.`);
 }

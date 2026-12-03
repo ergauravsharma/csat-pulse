@@ -108,7 +108,7 @@ export async function createTestWorld(options: TestWorldOptions = {}) {
 
   // 6. AI with a fake model the tests control (and a small daily budget, to test running out)
   const llm = new FakeLlm();
-  const ai = new AiService(database.db, llm, { dailyLimit: options.aiDailyLimit ?? 15, sleep: async () => {} });
+  const ai = new AiService(database.db, llm, { dailyLimit: options.aiDailyLimit ?? 15, batchSize: 10, sleep: async () => {} });
 
   const app = createApp(config, { database, ingestion, emailSender, ai, demoUsers, limiter });
 

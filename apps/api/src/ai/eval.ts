@@ -70,13 +70,13 @@ export function defaultCategoryList(): DsatCategory[] {
 }
 
 /**
- * Ask the model, in batches (fewer calls = less quota). Exactly the same prompt,
- * checks and batch size (20) as the app uses (suggest.ts), so the score and
- * the speed are the app's. A failed batch is NOT retried here: it's reported,
+ * Ask the model, in batches (fewer calls = less quota). Exactly the same prompt
+ * and checks as the app uses (suggest.ts); pass the app's AI_BATCH_SIZE so the
+ * speed is the app's too. A failed batch is NOT retried here: it's reported,
  * and its comments count as "no answer".
  * Returns the predictions plus what each call cost.
  */
-export async function predictWithModel(client: LlmClient, items: GoldenItem[], batchSize = 20) {
+export async function predictWithModel(client: LlmClient, items: GoldenItem[], batchSize = 10) {
   const categories = defaultCategoryList();
   const driverOf = new Map<string, DsatDriver>();
   for (const c of categories) {
@@ -84,7 +84,7 @@ export async function predictWithModel(client: LlmClient, items: GoldenItem[], b
   }
 
   const predictions: Predictions = new Map();
-  const calls: { items: number; ms: number; inputTokens: number | null; outputTokens: number | null; error: string | null }[] = [];
+  const calls: { items: number; ms: number; inputTokens: number | null; outputTokens: number | null; thinkingTokens: number | null; error: string | null }[] = [];
   for (let start = 0; start < items.length; start += batchSize) {
     const batch = items.slice(start, start + batchSize);
     const { request, codes } = buildSuggestRequest(
@@ -99,10 +99,17 @@ export async function predictWithModel(client: LlmClient, items: GoldenItem[], b
         if (codes.includes(r.category)) predictions.set(r.id, driverOf.get(r.category) ?? null);
         else predictions.set(r.id, null); // "unknown", or a code we don't have
       }
-      calls.push({ items: batch.length, ms: Date.now() - began, inputTokens: response.inputTokens, outputTokens: response.outputTokens, error: null });
+      calls.push({
+        items: batch.length,
+        ms: Date.now() - began,
+        inputTokens: response.inputTokens,
+        outputTokens: response.outputTokens,
+        thinkingTokens: response.thinkingTokens ?? null,
+        error: null,
+      });
     } catch (err) {
       // A failed batch counts as "no answer" for its items, it doesn't stop the run
-      calls.push({ items: batch.length, ms: Date.now() - began, inputTokens: null, outputTokens: null, error: (err as Error).message });
+      calls.push({ items: batch.length, ms: Date.now() - began, inputTokens: null, outputTokens: null, thinkingTokens: null, error: (err as Error).message });
     }
   }
   return { predictions, calls };

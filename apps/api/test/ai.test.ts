@@ -68,15 +68,15 @@ describe("rules suggestions (no AI needed)", () => {
 });
 
 describe("asking Gemini", () => {
-  it("one request for up to 20 DSATs; names removed before sending; stored and shown", async () => {
+  it("one request per batch (10); names removed before sending; stored and shown", async () => {
     const manager = await signIn(world.app, managerEmail("M-KRK-1"));
-    const available = Math.min(20, (await openWithComment("M-KRK-1")).length);
-    expect(available).toBeGreaterThan(5);
+    expect((await openWithComment("M-KRK-1")).length).toBeGreaterThan(10);
+    // Asking for 20 sends ONE request with at most the batch size (10): 20 wouldn't finish in time
     const res = await manager.post("/api/ai/suggestions").send({ next: 20 });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.fallbackReason).toBeNull();
-    expect(res.body.suggested).toBe(available);
-    expect(world.llm.requests).toHaveLength(1); // all of them in ONE call
+    expect(res.body).toEqual({ suggested: 10, skipped: 10, fallbackReason: null });
+    expect(world.llm.requests).toHaveLength(1);
+    expect(promptItems(world.llm.requests[0]!)).toHaveLength(10);
 
     // Nothing that identifies a person reached the model
     const sent = world.llm.requests[0]!.prompt;
@@ -88,7 +88,7 @@ describe("asking Gemini", () => {
     expect(Object.keys(items[0]!).sort()).toEqual(["channel", "comment", "id", "language", "product"]);
 
     const [log] = await world.db.select().from(aiCalls);
-    expect(log).toMatchObject({ purpose: "suggest", status: "ok", items: available, inputTokens: 100 });
+    expect(log).toMatchObject({ purpose: "suggest", status: "ok", items: 10, inputTokens: 100 });
 
     const one = DsatSuggestionsSchema.parse((await manager.get(`/api/ai/suggestions/${items[0]!.id}`)).body);
     expect(one.ai!.categoryPath.map((c) => c.code)).toEqual(["billing", "double_charge"]);
@@ -228,7 +228,7 @@ describe("accuracy tracking", () => {
     expect(stats.usage.recent).toEqual([]); // call details are for admins
     const admin = AiStatsSchema.parse((await (await signIn(world.app, ADMIN_EMAIL)).get("/api/ai/stats")).body);
     expect(admin.usage.recent.length).toBeGreaterThan(0);
-    expect(admin.usage).toMatchObject({ enabled: true, model: "fake-gemini", dailyLimit: 12 });
+    expect(admin.usage).toMatchObject({ enabled: true, model: "fake-gemini", dailyLimit: 12, batchSize: 10 });
   });
 });
 

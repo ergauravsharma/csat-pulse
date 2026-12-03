@@ -120,6 +120,7 @@ export const AiStatsSchema = z.object({
     model: z.string().nullable(),
     callsToday: z.number().int(),
     dailyLimit: z.number().int(),
+    batchSize: z.number().int(), // DSATs per AI request (the queue button asks about this many)
     // Admins only: the latest calls, for troubleshooting
     recent: z.array(
       z.object({
