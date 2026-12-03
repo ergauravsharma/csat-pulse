@@ -83,6 +83,12 @@ All 3 requests failed before Gemini answered: two at the 60 s limit (3 s per com
 
 Trade-off, worth saying in an interview: bigger batches use less of the daily quota but risk the time limit; smaller batches are reliable but use more requests. At 10 per request, the 56-comment eval is 6 requests.
 
+### Third run (3 Dec 2026, defaults, 10 per request)
+
+All 6 requests were refused within a second: `503: This model is currently experiencing high demand`. Google was overloaded, so there's nothing to measure. The script kept sending, though, even after two refusals in a row made the outcome obvious.
+
+**Change:** a **circuit breaker** in the eval. After 2 "busy" or "quota" refusals in a row it stops sending; the remaining batches show as "Not sent". Plus a `--model=<name>` option, to try another model when one is overloaded. (The app already handles this differently: one retry, then the rules suggestion.)
+
 ## Calling Gemini safely (`ai/llm.ts`, `ai/service.ts`)
 
 Lessons from ai-journey Day 27, where an eval run hung and silently burned the free quota:

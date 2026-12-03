@@ -181,3 +181,36 @@ describe("speed and incomplete runs (found in a real eval run)", () => {
     expect(report.overall).toMatchObject({ noAnswer: 20, correct: 36, answeredAccuracy: 1 });
   });
 });
+
+describe("eval circuit breaker", () => {
+  it("stops sending after 2 'busy' refusals in a row; the rest are 'not sent'", async () => {
+    let sent = 0;
+    const client = {
+      model: "fake",
+      async generateJson() {
+        sent += 1;
+        throw new LlmError("Model busy (503): high demand", "busy");
+      },
+    };
+    const { calls } = await predictWithModel(client, buildGoldenSet(), 10);
+    expect(sent).toBe(2); // not 6
+    expect(calls).toHaveLength(6);
+    expect(calls.slice(2).every((c) => c.error?.startsWith("Not sent"))).toBe(true);
+  });
+
+  it("a success in between resets the count", async () => {
+    let n = 0;
+    const client = {
+      model: "fake",
+      async generateJson(req: JsonRequest) {
+        n += 1;
+        if (n % 2 === 1) throw new LlmError("Model busy (503)", "busy");
+        const ids = req.prompt.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l).id as number);
+        return { text: JSON.stringify({ results: ids.map((id) => ({ id, category: "unknown", confidence: "low", reason: "r" })) }), inputTokens: 1, outputTokens: 1 };
+      },
+    };
+    const { calls } = await predictWithModel(client, buildGoldenSet(), 10);
+    expect(n).toBe(6); // busy, ok, busy, ok, busy, ok: never 2 in a row
+    expect(calls.filter((c) => c.error?.startsWith("Not sent"))).toHaveLength(0);
+  });
+});

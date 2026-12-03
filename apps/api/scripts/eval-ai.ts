@@ -2,6 +2,9 @@
  * npm run eval:ai -w apps/api                       rules, and Gemini too if GOOGLE_API_KEY is set
  * npm run eval:ai -w apps/api -- --thinking=low     try a thinking level (minimal|low|medium|high)
  * npm run eval:ai -w apps/api -- --batch=5 --timeout=120   comments per request / seconds to wait
+ * npm run eval:ai -w apps/api -- --model=<name>     try another Gemini model (e.g. when one is overloaded)
+ *
+ * After 2 "busy"/"quota" refusals in a row the run stops asking (the rest would fail too).
  * npm run eval:ai -w apps/api -- --update-baseline  save today's scores as the new baseline
  *
  * Scores category suggestions against the golden set (src/ai/golden.ts) and
@@ -40,7 +43,7 @@ const reports: EvalReport[] = [score("rules", items, predictWithRules(items))];
 const incomplete = new Set<string>(); // sources with a failed request
 
 const key = process.env.GOOGLE_API_KEY;
-const model = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+const model = arg("model") || process.env.GEMINI_MODEL || "gemini-3.6-flash";
 if (key) {
   const source = thinking ? `${model} (thinking ${thinking})` : model;
   console.log(`Asking ${source}: ${batch} comments per request, ${timeoutSeconds} s time limit...`);
