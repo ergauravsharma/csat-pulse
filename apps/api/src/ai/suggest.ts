@@ -2,7 +2,7 @@
  * DSAT category suggestions (M7).
  *
  *   rules   made the first time anyone opens the DSAT; free, instant (rules.ts)
- *   gemini  only when someone asks (a button), up to 20 DSATs in ONE request
+ *   gemini  only when someone asks (a button), up to AI_BATCH_SIZE DSATs (default 10) in ONE request
  *
  * What we send to Google, and what we don't (data minimisation):
  *   sent      the customer's comment, product, channel, language
@@ -143,11 +143,13 @@ export const SuggestAnswerSchema = z.object({
 export type SuggestAnswer = z.infer<typeof SuggestAnswerSchema>;
 
 // ---------------------------------------------------------------------------
-// Ask Gemini (one call for up to 20 DSATs)
+// Ask Gemini (one call for up to AI_BATCH_SIZE DSATs)
 // ---------------------------------------------------------------------------
 
 export async function askGemini(db: Db, ai: AiService, user: AuthUser, scope: Scope, body: AskSuggestions): Promise<AskSuggestionsResult> {
   const requested = body.dsatIds?.length ?? body.next ?? 0;
+  // Never more than one batch per request: a bigger one would run past the time limit
+  const limit = Math.min(requested, ai.batchSize);
 
   // Candidates: in your scope, still being worked, with a comment, and no Gemini suggestion yet
   const rows = await db
@@ -166,7 +168,7 @@ export async function askGemini(db: Db, ai: AiService, user: AuthUser, scope: Sc
       ),
     )
     .orderBy(asc(surveyResponses.respondedAt), asc(dsats.id)) // "next" = oldest first, like the queue
-    .limit(body.dsatIds?.length ?? body.next ?? 20);
+    .limit(limit);
 
   if (rows.length === 0) return { suggested: 0, skipped: requested, fallbackReason: null };
 

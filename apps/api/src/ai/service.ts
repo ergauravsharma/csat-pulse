@@ -27,6 +27,8 @@ export type AiResult<T> =
 
 export interface AiServiceOptions {
   dailyLimit: number;
+  /** Most DSATs sent in one request (default 10) */
+  batchSize?: number;
   /** Tests make retries instant */
   sleep?: (ms: number) => Promise<void>;
   now?: () => Date;
@@ -52,6 +54,10 @@ export class AiService {
 
   get dailyLimit(): number {
     return this.options.dailyLimit;
+  }
+
+  get batchSize(): number {
+    return this.options.batchSize ?? 10;
   }
 
   /** Requests sent since midnight UTC (every attempt counts, retries included) */

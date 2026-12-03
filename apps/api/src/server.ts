@@ -75,7 +75,7 @@ const ai = new AiService(
         thinking: config.AI_THINKING_LEVEL,
       })
     : null,
-  { dailyLimit: config.AI_DAILY_CALL_LIMIT },
+  { dailyLimit: config.AI_DAILY_CALL_LIMIT, batchSize: config.AI_BATCH_SIZE },
 );
 console.log(
   config.GOOGLE_API_KEY

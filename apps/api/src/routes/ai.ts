@@ -2,7 +2,7 @@
  * /api/ai: category suggestions, weekly themes and AI usage (M7).
  *
  *   GET  /api/ai/suggestions/:dsatId     rules + Gemini suggestions for one DSAT
- *   POST /api/ai/suggestions             ask Gemini  {dsatIds: [..]} or {next: 20}   (people who work DSATs)
+ *   POST /api/ai/suggestions             ask Gemini  {dsatIds: [..]} or {next: N}, up to AI_BATCH_SIZE   (people who work DSATs)
  *   GET  /api/ai/themes?week=&siteCode=  this scope's themes for a week (null if not made yet)
  *   POST /api/ai/themes  {week?, siteCode?}  make (or remake) them                   (everyone but viewers)
  *   GET  /api/ai/stats                   how often managers kept the suggestions + AI usage today
@@ -104,6 +104,7 @@ export function aiRouter(db: Db, ai: AiService) {
         model: ai.model,
         callsToday: await ai.callsToday(),
         dailyLimit: ai.dailyLimit,
+        batchSize: ai.batchSize,
         recent: recent.map((c) => ({
           purpose: c.purpose,
           status: c.status as AiStats["usage"]["recent"][number]["status"],

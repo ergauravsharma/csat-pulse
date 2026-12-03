@@ -25,6 +25,8 @@ export interface JsonResponse {
   text: string;
   inputTokens: number | null;
   outputTokens: number | null;
+  /** Tokens the model spent "thinking" before answering (not part of the answer, but they take time) */
+  thinkingTokens?: number | null;
 }
 
 export interface LlmClient {
@@ -115,6 +117,7 @@ export class GeminiClient implements LlmClient {
         text,
         inputTokens: response.usageMetadata?.promptTokenCount ?? null,
         outputTokens: response.usageMetadata?.candidatesTokenCount ?? null,
+        thinkingTokens: response.usageMetadata?.thoughtsTokenCount ?? null,
       };
     } catch (err) {
       throw classifyError(err);

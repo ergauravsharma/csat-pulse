@@ -89,18 +89,18 @@ function SuggestionLine({ s, current, onUse }: { s: Suggestion; current: number 
 }
 
 /**
- * On the queue: one button that asks the AI about the next 20 DSATs on your
- * to-do list in ONE call (much cheaper than 20 separate calls).
+ * On the queue: one button that asks the AI about the next few DSATs on your
+ * to-do list in ONE call (AI_BATCH_SIZE, default 10: far cheaper than 10 separate calls).
  */
 export function AskAiForQueue() {
-  const [state, setState] = useState<{ enabled: boolean; left: number } | null>(null);
+  const [state, setState] = useState<{ enabled: boolean; left: number; batch: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchAiStats(controller.signal)
-      .then((s) => setState({ enabled: s.usage.enabled, left: Math.max(0, s.usage.dailyLimit - s.usage.callsToday) }))
+      .then((s) => setState({ enabled: s.usage.enabled, left: Math.max(0, s.usage.dailyLimit - s.usage.callsToday), batch: s.usage.batchSize }))
       .catch(() => !controller.signal.aborted && setState(null));
     return () => controller.abort();
   }, []);
@@ -109,7 +109,7 @@ export function AskAiForQueue() {
     setBusy(true);
     setMessage(null);
     try {
-      const r = await askSuggestions({ next: 20 });
+      const r = await askSuggestions({ next: state!.batch });
       setMessage(
         r.fallbackReason
           ? `AI not used: ${r.fallbackReason}`
@@ -128,8 +128,8 @@ export function AskAiForQueue() {
   if (!state?.enabled) return null;
   return (
     <span className="ask-ai">
-      <button type="button" className="secondary" onClick={ask} disabled={busy || state.left === 0} title="One AI call for up to 20 DSATs">
-        {busy ? "Asking…" : "Ask AI about the next 20"}
+      <button type="button" className="secondary" onClick={ask} disabled={busy || state.left === 0} title={`One AI call for up to ${state.batch} DSATs`}>
+        {busy ? "Asking…" : `Ask AI about the next ${state.batch}`}
       </button>
       <span className="muted">{state.left} calls left today</span>
       {message && <span className="muted">{message}</span>}
