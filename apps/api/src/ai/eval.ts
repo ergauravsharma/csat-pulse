@@ -9,7 +9,7 @@
 import { DSAT_DRIVERS, type DsatCategory, type DsatDriver } from "@csat-pulse/shared";
 import { DEFAULT_CATEGORIES } from "../dsats/categories.js";
 import type { GoldenItem, GoldenPart } from "./golden.js";
-import type { LlmClient } from "./llm.js";
+import { classifyError, type LlmClient } from "./llm.js";
 import { classifyWithRules } from "./rules.js";
 import { buildSuggestRequest, redactNames, SuggestAnswerSchema } from "./suggest.js";
 
@@ -85,8 +85,15 @@ export async function predictWithModel(client: LlmClient, items: GoldenItem[], b
 
   const predictions: Predictions = new Map();
   const calls: { items: number; ms: number; inputTokens: number | null; outputTokens: number | null; thinkingTokens: number | null; error: string | null }[] = [];
+  // Circuit breaker: two "busy"/"quota" refusals in a row means the rest would be
+  // refused too. Stop asking (saves requests and time); the rest count as "no answer".
+  let refusedInARow = 0;
   for (let start = 0; start < items.length; start += batchSize) {
     const batch = items.slice(start, start + batchSize);
+    if (refusedInARow >= 2) {
+      calls.push({ items: batch.length, ms: 0, inputTokens: null, outputTokens: null, thinkingTokens: null, error: "Not sent: the model refused the last 2 requests" });
+      continue;
+    }
     const { request, codes } = buildSuggestRequest(
       batch.map((i) => ({ id: i.id, comment: redactNames(i.comment, [i.agentName]), product: i.product, channel: i.channel, language: i.language })),
       categories,
@@ -107,9 +114,12 @@ export async function predictWithModel(client: LlmClient, items: GoldenItem[], b
         thinkingTokens: response.thinkingTokens ?? null,
         error: null,
       });
+      refusedInARow = 0;
     } catch (err) {
-      // A failed batch counts as "no answer" for its items, it doesn't stop the run
-      calls.push({ items: batch.length, ms: Date.now() - began, inputTokens: null, outputTokens: null, thinkingTokens: null, error: (err as Error).message });
+      // A failed batch counts as "no answer" for its items
+      const e = classifyError(err);
+      refusedInARow = e.kind === "busy" || e.kind === "quota" ? refusedInARow + 1 : 0;
+      calls.push({ items: batch.length, ms: Date.now() - began, inputTokens: null, outputTokens: null, thinkingTokens: null, error: e.message });
     }
   }
   return { predictions, calls };
